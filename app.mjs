@@ -12,6 +12,7 @@ import { createRequire } from "node:module";
 import { openStore } from "./store.mjs";
 import { parseCsv, peopleFromCsv, savePeople } from "./roster.mjs";
 import { printCards } from "./badges.mjs";
+import { installWorkspaces } from "./workspaces.mjs";
 const app = express();
 const root = fileURLToPath(new URL(".", import.meta.url));
 const hosted = !!process.env.VERCEL || process.env.NODE_ENV === "production";
@@ -124,6 +125,7 @@ function organizer(req, res, next) {
   if (req.role !== "organizer") throw fail(403, "Organizer access required.");
   next();
 }
+installWorkspaces(app, organizer);
 app.get("/api/workspace", async (req, res) => {
   const [people, batches, activities] = await Promise.all([
     req.query.roster === "cached" ? null : req.db.list("people"),
@@ -265,12 +267,10 @@ app.post("/api/pickup", async (req, res) => {
 });
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
-  res
-    .status(err.status || 503)
-    .json({
-      error: err.status
-        ? err.message
-        : "Workspace unavailable. Check the database connection and try again.",
-    });
+  res.status(err.status || 503).json({
+    error: err.status
+      ? err.message
+      : "Workspace unavailable. Check the database connection and try again.",
+  });
 });
 export default app;

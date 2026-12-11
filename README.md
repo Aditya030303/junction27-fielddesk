@@ -18,3 +18,7 @@ Use Node 24 or newer. Run `pnpm install` and `pnpm dev`, then open http://localh
 The Vercel project serves static files and a Node API. Configure production environment variables ORGANIZER_CODE and VOLUNTEER_CODE with separate random secrets, FIREBASE_PROJECT_ID with the Firestore project ID, and GCP_AUDIENCE with the Google workload identity provider resource audience. Grant the production Vercel identity roles/datastore.user on the event project. Direct Firestore client access is denied. Rotating a staff code also invalidates that role's sessions. Sessions expire after 12 hours.
 
 The CSV, staff codes, and local database are excluded from Git and deployments.
+
+## Event workspaces
+
+Open Workspaces in the navigation to select an event for this tab. Organizers can create an empty workspace or delete a selected event with the deletion password. Deletion removes its roster, card batches, assignments, activities and pickup history. Staff codes are shared across events. Existing records appear in the original Junction 27 workspace.

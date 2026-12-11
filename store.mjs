@@ -23,6 +23,15 @@ export async function openStore() {
     });
     const ref = (group, id) => db.collection(group).doc(id);
     return {
+      clear: async (group) => {
+        while (true) {
+          const snap = await db.collection(group).limit(400).get();
+          if (snap.empty) return;
+          const batch = db.batch();
+          for (const doc of snap.docs) batch.delete(doc.ref);
+          await batch.commit();
+        }
+      },
       list: async (group) =>
         (await db.collection(group).get()).docs.map((doc) => doc.data()),
       get: async (group, id) => (await ref(group, id).get()).data(),
@@ -58,6 +67,8 @@ export async function openStore() {
   };
   let queue = Promise.resolve();
   return {
+    clear: (g) =>
+      queue.then(() => db.prepare("DELETE FROM docs WHERE bucket=?").run(g)),
     get: (g, id) => queue.then(() => get(g, id)),
     list: (g) =>
       queue.then(() =>

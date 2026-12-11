@@ -26,6 +26,7 @@ const icon = (k) =>
   '"/></svg>';
 const brand = '<div class="brand"><i>' + icon("desk") + "</i>Fielddesk</div>";
 const nav = {
+  events: ["Workspaces", "desk"],
   overview: ["Overview", "home"],
   people: ["Participants", "people"],
   cards: ["ID cards", "cards"],
@@ -65,10 +66,13 @@ async function api(path, body) {
   const r = await fetch(
     "/api/" + path,
     body === undefined
-      ? {}
+      ? { headers: { "X-Workspace": currentEvent } }
       : {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "X-Workspace": currentEvent,
+          },
           body: JSON.stringify(body),
         },
   );
@@ -83,7 +87,76 @@ async function api(path, body) {
   }
   return result;
 }
-let rosterRead = 0;
+let rosterRead = 0,
+  events = [],
+  currentEvent = sessionStorage.getItem("event") || "junction27",
+  deleting = "";
+function selectEvent(id) {
+  currentEvent = id;
+  sessionStorage.setItem("event", id);
+  rosterRead = 0;
+  scanVersion++;
+  stopCamera();
+  team = activity = query = candidate = csvText = deleting = "";
+  preview = card = null;
+  pg = 0;
+  mode = "assign";
+  data = { people: [], activities: [], batches: [] };
+}
+async function loadEvents() {
+  events = await api("events");
+  if (!events.some((e) => e.id === currentEvent && e.state === "open")) {
+    selectEvent(events.find((e) => e.state === "open")?.id || "");
+  }
+}
+async function enterDesk() {
+  await loadEvents();
+  if (currentEvent) await refresh(true);
+  go(currentEvent ? "overview" : "events");
+}
+function eventName() {
+  return events.find((e) => e.id === currentEvent)?.name || "Fielddesk";
+}
+function eventPage() {
+  const target = events.find((e) => e.id === deleting);
+  return (
+    head("Workspaces", "Choose the event for this desk.") +
+    (role === "organizer"
+      ? '<form id="new-event" class="panel"><h2>Create a workspace</h2><label>Event name<input id="event-name" maxlength="80" required></label><button class="primary">Create workspace</button></form>'
+      : "") +
+    '<section class="panel"><h2>Event workspaces</h2>' +
+    (events
+      .map(
+        (e) =>
+          '<div class="item"><div><strong>' +
+          esc(e.name) +
+          "</strong><p>" +
+          (e.state === "deleting"
+            ? "Deletion pending"
+            : e.id === currentEvent
+              ? "Selected on this desk"
+              : "") +
+          '</p></div><div class="row">' +
+          (e.state === "open" ? btn("Open", "open-event-" + e.id) : "") +
+          (role === "organizer"
+            ? btn(
+                e.state === "deleting" ? "Retry deletion" : "Delete",
+                "delete-event-" + e.id,
+              )
+            : "") +
+          "</div></div>",
+      )
+      .join("") || "<p>No event workspaces available.</p>") +
+    "</section>" +
+    (target
+      ? '<form class="panel" id="remove-event"><h2>Delete ' +
+        esc(target.name) +
+        '?</h2><p>This permanently removes its roster, cards, activities, and pickup history.</p><label>Deletion password<input id="deletion-code" type="password" required autocomplete="off"></label><div class="row"><button class="dark">Permanently delete workspace</button>' +
+        btn("Cancel", "cancel-delete") +
+        "</div></form>"
+      : "")
+  );
+}
 async function refresh(force = false) {
   const cached = !force && Date.now() - rosterRead < 120000;
   const fresh = await api("workspace" + (cached ? "?roster=cached" : ""));
@@ -128,7 +201,11 @@ function shell(body) {
     brand +
     '<nav class="nav">' +
     Object.entries(nav)
-      .filter(([k]) => role === "organizer" || k !== "cards")
+      .filter(
+        ([k]) =>
+          (currentEvent || k === "events") &&
+          (role === "organizer" || k !== "cards"),
+      )
       .map(([k, [name, ic]]) =>
         btn(icon(ic) + name, "go-" + k, view === k ? "active" : ""),
       )
@@ -137,7 +214,9 @@ function shell(body) {
     btn(icon("exit") + "Sign out", "logout", "signout") +
     '</footer></aside><main><header class="top"><div class="row">' +
     btn(icon("menu") + " Menu", "menu", "menu") +
-    "<span>Junction 27 &nbsp; / &nbsp; " +
+    "<span>" +
+    esc(eventName()) +
+    " &nbsp; / &nbsp; " +
     nav[view][0] +
     '</span></div><span class="role"><i class="dot"></i>' +
     esc(role) +
@@ -193,7 +272,9 @@ function overview() {
       "Check-in and pickup activity across your desks.",
       btn(icon("scan") + "Open scan desk", "go-scan", "primary"),
     ) +
-    '<section class="hero"><div><small>Event workspace</small><h2>Junction 27</h2><p>Advantage Vidarbha 2027 · AID Nagpur</p></div><img src="/logo-dark.png" alt="Junction 2027"></section><div class="metrics">' +
+    '<section class="hero"><div><small>Event workspace</small><h2>' +
+    esc(eventName()) +
+    '</h2></div><img src="/logo-dark.png" alt="Junction 2027"></section><div class="metrics">' +
     metrics
       .map(
         ([label, n, ic]) =>
@@ -277,7 +358,9 @@ function cards() {
           esc(b.id.slice(0, 8)) +
           '</p></div><a class="btn" href="/api/batches/' +
           b.id +
-          '/print">Download PDF</a></div>',
+          "/print?event=" +
+          encodeURIComponent(currentEvent) +
+          '">Download PDF</a></div>',
       )
       .join("") ||
       '<p class="empty">Generated batches will appear here for printing or reprinting.</p>') +
@@ -505,7 +588,11 @@ function scanner() {
 }
 function render() {
   stopCamera();
-  shell({ overview, people, cards, stations, scan: scanner }[view]());
+  shell(
+    { events: eventPage, overview, people, cards, stations, scan: scanner }[
+      view
+    ](),
+  );
   if ($("#candidates")) $("#candidates").innerHTML = candidates();
 }
 function go(key) {
@@ -618,8 +705,24 @@ document.addEventListener("submit", async (e) => {
     if (f.id === "login") {
       const s = await api("login", { code: $("#code").value });
       role = s.role;
-      await refresh();
-      go("overview");
+      await enterDesk();
+    }
+    if (f.id === "new-event") {
+      const ev = await api("events", { name: $("#event-name").value });
+      selectEvent(ev.id);
+      await enterDesk();
+      notify("Workspace created.");
+    }
+    if (f.id === "remove-event") {
+      const target = events.find((e) => e.id === deleting);
+      await api("events/" + target.id + "/delete", {
+        name: target.name,
+        password: $("#deletion-code").value,
+      });
+      deleting = "";
+      await loadEvents();
+      go("events");
+      notify("Workspace deleted.");
     }
     if (f.id === "lookup") await lookup($("#manual").value);
     if (f.id === "batch") {
@@ -664,6 +767,19 @@ document.addEventListener("click", async (e) => {
   const act = b.dataset.act;
   b.disabled = true;
   try {
+    if (act.startsWith("open-event-")) {
+      selectEvent(act.slice(11));
+      await enterDesk();
+    }
+    if (act.startsWith("delete-event-")) {
+      deleting = act.slice(13);
+      render();
+      $("#deletion-code").focus();
+    }
+    if (act === "cancel-delete") {
+      deleting = "";
+      render();
+    }
     if (act === "menu") $(".sidebar").classList.toggle("open");
     if (act === "logout") {
       await api("logout", {});
@@ -672,7 +788,10 @@ document.addEventListener("click", async (e) => {
     }
     if (act.startsWith("go-")) {
       const k = act.slice(3);
-      if (k !== "scan") await refresh();
+      if (k === "events") {
+        await loadEvents();
+        deleting = "";
+      } else if (k !== "scan") await refresh();
       go(k);
     }
     if (act === "pickup" || act === "assign") {
@@ -739,8 +858,7 @@ document.addEventListener("visibilitychange", () => {
 try {
   role = (await api("session")).role;
   if (role) {
-    await refresh();
-    render();
+    await enterDesk();
   } else login();
 } catch (e) {
   login();
