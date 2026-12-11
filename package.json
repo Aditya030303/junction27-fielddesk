@@ -1,0 +1,24 @@
+{
+  "name": "junction27-fielddesk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "dependencies": {
+    "@google-cloud/firestore": "^9.4.1",
+    "@vercel/oidc": "^5.1.0",
+    "csv-parse": "^7.0.3",
+    "express": "^5.3.0",
+    "google-auth-library": "^11.4.0",
+    "jsqr": "^1.4.0",
+    "pdfkit": "^0.21.0",
+    "qrcode": "^1.5.4"
+  },
+  "packageManager": "pnpm@11.25.0"
+}

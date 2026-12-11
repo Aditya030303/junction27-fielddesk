@@ -1,0 +1,8 @@
+node_modules/
+.data/
+.env*
+!.env.example
+.vercel/
+*.csv
+firebase-debug.log
+.DS_Store

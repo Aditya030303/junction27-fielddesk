@@ -1,0 +1,1 @@
+{"framework":null,"buildCommand":null,"outputDirectory":"public","functions":{"api/index.mjs":{"includeFiles":"public/logo-light.png","maxDuration":60}},"rewrites":[{"source":"/api/:path*","destination":"/api/index"},{"source":"/decoder.js","destination":"/api/index"}]}
