@@ -13,5 +13,8 @@
       "source": "/api/:path*",
       "destination": "/api/index"
     }
+  ],
+  "regions": [
+    "bom1"
   ]
 }
