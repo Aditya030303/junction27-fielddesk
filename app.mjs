@@ -37,7 +37,7 @@ app.use((req,res,next)=>{
   next();
 });
 app.use(express.json({limit:'3mb'}));
-app.get('/decoder.js',(req,res)=>res.sendFile(createRequire(import.meta.url).resolve('jsqr')));
+app.get('/decoder.js',(req,res)=>res.sendFile(createRequire(import.meta.url).resolve('jsqr'),{dotfiles:'allow'}));
 app.use(express.static(root+'public'));
 app.use('/api',(req,res,next)=>{res.set('Cache-Control','no-store');next();});
 app.get('/api/session',(req,res)=>res.json({role:auth(req)||null}));
@@ -56,7 +56,7 @@ app.use('/api',async(req,res,next)=>{
 });
 function organizer(req,res,next){if(req.role!=='organizer') throw fail(403,'Organizer access required.');next();}
 app.get('/api/workspace',async(req,res)=>{
-  const [people,batches,activities]=await Promise.all([req.db.list('people'),req.role==='organizer'?req.db.list('batches'):[],req.db.list('activities')]);
+  const [people,batches,activities]=await Promise.all([req.query.roster==='cached'?null:req.db.list('people'),req.role==='organizer'?req.db.list('batches'):[],req.db.list('activities')]);
   res.json({people,batches:batches.map(({codes,...summary})=>summary),activities,role:req.role});
 });
 function csv(req){try{return parseCsv(req.body.csv);}catch(e){throw fail(400,e.message);}}

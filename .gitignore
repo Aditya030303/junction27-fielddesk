@@ -6,3 +6,5 @@ node_modules/
 *.csv
 firebase-debug.log
 .DS_Store
+.vercel
+public/decoder.js

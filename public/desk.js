@@ -12,7 +12,8 @@ async function api(path,body){
  const r=await fetch('/api/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  const result=await r.json();if(!r.ok){if(r.status===401 && role){role=null;stopCamera();login();}throw Error(result.error||'Request failed.');}return result;
 }
-async function refresh(){data=await api('workspace');data.activities.sort((a,b)=>b.created-a.created);data.batches.sort((a,b)=>b.created-a.created);data.people.sort((a,b)=>a.name.localeCompare(b.name));}
+let rosterRead=0;
+async function refresh(force=false){const cached=!force && Date.now()-rosterRead<120000;const fresh=await api('workspace'+(cached?'?roster=cached':''));if(fresh.people)rosterRead=Date.now();data={...fresh,people:fresh.people??data.people};data.activities.sort((a,b)=>b.created-a.created);data.batches.sort((a,b)=>b.created-a.created);data.people.sort((a,b)=>a.name.localeCompare(b.name));}
 function login(){
  $('#app').innerHTML='<main class="signin"><header class="spread">'+brand+'<small>Junction 27</small></header><div class="signinmain"><aside class="ticket"><div class="spread micro"><span>Junction 27</span><span>Event operations</span></div><img src="/logo-dark.png" alt="Junction 2027"><div class="ticketfoot spread"><strong>Get on board.</strong><small>J / 2027</small></div></aside><section class="loginform"><small>Staff workspace</small><h1>Event desk.</h1><p>Sign in to assign ID cards and confirm pickups.</p><form id="login"><label>Staff access code<input type="password" id="code" autocomplete="current-password" required></label><p class="error" id="loginerror" role="alert"></p><button class="primary">Open workspace '+icon('arrow')+'</button></form></section></div></main>';
 }
@@ -108,7 +109,7 @@ document.addEventListener('submit',async e=>{
  if(f.id==='lookup')await lookup($('#manual').value);
  if(f.id==='batch'){const n=Number($('#quantity').value);const batch=await api('batches',{count:n});data.batches.unshift(batch);render();notify(n+' cards ready to print.');}
  if(f.id==='activity'){const a=await api('activities',{name:$('#activityname').value});data.activities.unshift({...a,count:0});render();notify('Activity created.');}
- if(f.id==='import'){const mapping=Object.fromEntries(Object.keys(preview.defaults).map(k=>[k,Number($('#map-'+k).value)]));const r=await api('import',{csv:csvText,mapping});csvText='';preview=null;await refresh();render();notify(r.saved+' participants imported. '+r.skipped+' rows skipped.');}
+ if(f.id==='import'){const mapping=Object.fromEntries(Object.keys(preview.defaults).map(k=>[k,Number($('#map-'+k).value)]));const r=await api('import',{csv:csvText,mapping});csvText='';preview=null;await refresh(true);render();notify(r.saved+' participants imported. '+r.skipped+' rows skipped.');}
  }catch(err){if($('#loginerror'))$('#loginerror').textContent=err.message;else notify(err.message);}finally{b.disabled=false;}
 });
 document.addEventListener('click',async e=>{
