@@ -1,1 +1,1 @@
-export {default} from '../app.mjs';
+export { default } from "../app.mjs";
