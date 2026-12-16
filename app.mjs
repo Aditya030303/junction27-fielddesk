@@ -165,7 +165,10 @@ app.post("/api/batches", organizer, async (req, res) => {
   const count = req.body.count;
   if (!Number.isInteger(count) || count < 1 || count > 400)
     throw fail(400, "Choose between 1 and 400 cards per batch.");
-  const batch = { id: randomUUID(), created: Date.now(), count };
+  const { format = "badge" } = req.body;
+  if (!["badge", "qr"].includes(format))
+    throw fail(400, "Choose Badge or QR only.");
+  const batch = { id: randomUUID(), created: Date.now(), count, format };
   const codes = new Set();
   const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
   while (codes.size < count)
@@ -180,11 +183,7 @@ app.post("/api/batches", organizer, async (req, res) => {
 app.get("/api/batches/:id/print", organizer, async (req, res) => {
   const batch = await req.db.get("batches", req.params.id);
   if (!batch) throw fail(404, "Batch not found.");
-  printCards(
-    res,
-    batch.codes.map((id) => ({ id })),
-    batch.id,
-  );
+  printCards(res, batch);
 });
 app.post("/api/activities", organizer, async (req, res) => {
   const name = String(req.body.name || "").trim();

@@ -340,19 +340,38 @@ function stations() {
     "</section>"
   );
 }
+let printFormat = "badge";
 function cards() {
   return (
     head(
       "ID cards",
       "Print a batch now and assign each card when its participant arrives.",
     ) +
-    '<form class="panel" id="batch"><h2>Generate a batch</h2><label for="quantity">Number of cards</label><div class="row"><input type="number" id="quantity" min="1" max="400" value="40" required><button class="primary">Generate cards</button></div><p>10 cards per A4 sheet. Print the PDF at actual size.</p></form><section class="panel"><h2>Print batches</h2>' +
+    `<form class="panel" id="batch">
+      <h2>Generate a batch</h2>
+      <label>Print format
+        <select id="print-format">
+          <option value="badge">Badge · 10 per A4 sheet</option>
+          <option value="qr" ${printFormat === "qr" ? "selected" : ""}>QR only · 35 per A4 sheet</option>
+        </select>
+      </label>
+      <label for="quantity">Quantity</label>
+      <div class="row"><input type="number" id="quantity" min="1" max="400" value="40" required><button class="primary">Generate batch</button></div>
+      <p>Print the PDF at actual size.</p>
+    </form><section class="panel"><h2>Print batches</h2>` +
     (data.batches
       .map(
         (b) =>
           '<div class="item"><div><strong>' +
           b.count +
-          " ID cards</strong><p>" +
+          (b.format === "qr"
+            ? b.count === 1
+              ? " QR code"
+              : " QR codes"
+            : b.count === 1
+              ? " badge"
+              : " badges") +
+          "</strong><p>" +
           date(b.created) +
           " · " +
           esc(b.id.slice(0, 8)) +
@@ -727,10 +746,11 @@ document.addEventListener("submit", async (e) => {
     if (f.id === "lookup") await lookup($("#manual").value);
     if (f.id === "batch") {
       const n = Number($("#quantity").value);
-      const batch = await api("batches", { count: n });
+      printFormat = $("#print-format").value;
+      const batch = await api("batches", { count: n, format: printFormat });
       data.batches.unshift(batch);
       render();
-      notify(n + " cards ready to print.");
+      notify("Batch ready to print.");
     }
     if (f.id === "activity") {
       const a = await api("activities", { name: $("#activityname").value });
