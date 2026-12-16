@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { openStore } from "./store.mjs";
 import { parseCsv, peopleFromCsv, savePeople } from "./roster.mjs";
+import { exportRoster } from "./export.mjs";
 import { printCards } from "./badges.mjs";
 import { installWorkspaces } from "./workspaces.mjs";
 const app = express();
@@ -161,6 +162,7 @@ app.post("/api/import", organizer, async (req, res) => {
   await savePeople(req.db, data.people);
   res.json({ saved: data.people.length, skipped: data.skipped });
 });
+app.get("/api/export.csv", organizer, exportRoster);
 app.post("/api/batches", organizer, async (req, res) => {
   const count = req.body.count;
   if (!Number.isInteger(count) || count < 1 || count > 400)
@@ -236,9 +238,29 @@ app.post("/api/assign", async (req, res) => {
         "This card or participant already has an assignment. Scan again.",
       );
     tx.set("cards", id, { person: pid });
-    tx.set("people", pid, { card: id, assigned: Date.now() });
+    const assigned = Date.now();
+    tx.set("people", pid, {
+      card: id,
+      assigned,
+      ...(req.body.entered === true ? { entered: assigned } : {}),
+    });
   });
   res.json({ ok: true });
+});
+app.post("/api/entry", async (req, res) => {
+  const id = cardId(req.body.card);
+  const entered = await req.db.transaction(async (tx) => {
+    const card = await tx.get("cards", id);
+    if (!card?.person) throw fail(400, "Scan an assigned card.");
+    const person = await tx.get("people", card.person);
+    if (!person?.approved || person.card !== id)
+      throw fail(400, "This participant is ineligible.");
+    if (person.entered) return person.entered;
+    const time = Date.now();
+    tx.set("people", person.id, { entered: time });
+    return time;
+  });
+  res.json({ entered });
 });
 app.post("/api/pickup", async (req, res) => {
   const id = cardId(req.body.card),

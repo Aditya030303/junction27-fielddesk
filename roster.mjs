@@ -3,11 +3,21 @@ import { createHash } from "node:crypto";
 
 export function parseCsv(text) {
   if (typeof text !== "string") throw new Error("Select a CSV file.");
-  const [headers, ...rows] = parse(text, {
-    bom: true,
-    skip_empty_lines: true,
-    trim: true,
-  });
+  const options = { bom: true, skip_empty_lines: true };
+  let records;
+  try {
+    records = parse(text, options);
+  } catch (error) {
+    // Older uploads may have spaces outside quoted fields.
+    if (
+      !["INVALID_OPENING_QUOTE", "CSV_INVALID_CLOSING_QUOTE"].includes(
+        error.code,
+      )
+    )
+      throw error;
+    records = parse(text, { ...options, trim: true });
+  }
+  const [headers, ...rows] = records;
   if (!headers?.length || !rows.length)
     throw new Error("The CSV needs a header and at least one participant.");
   if (rows.length > 10000)
@@ -21,7 +31,7 @@ export function parseCsv(text) {
       status: "Registration status",
     }).map(([key, title]) => [
       key,
-      headers.findIndex((h) => h.toLowerCase() === title.toLowerCase()),
+      headers.findIndex((h) => h.trim().toLowerCase() === title.toLowerCase()),
     ]),
   );
   return { headers, rows, defaults };
@@ -32,7 +42,8 @@ export function peopleFromCsv(csv, map) {
       throw new Error("Choose both a name and an email column.");
   const people = new Map();
   let skipped = 0;
-  for (const row of csv.rows) {
+  const imported = Date.now();
+  for (const [position, row] of csv.rows.entries()) {
     const field = (key) => (row[map[key]] || "").trim();
     const email = field("email").toLowerCase();
     if (!email.includes("@")) {
@@ -46,6 +57,7 @@ export function peopleFromCsv(csv, map) {
     }
     people.set(id, {
       id,
+      source: { id, headers: csv.headers, row, position, imported },
       name: field("name") || email,
       email,
       team: field("team"),
@@ -58,6 +70,9 @@ export function peopleFromCsv(csv, map) {
 export async function savePeople(store, people) {
   for (let i = 0; i < people.length; i += 200)
     await store.transaction((tx) => {
-      for (const p of people.slice(i, i + 200)) tx.set("people", p.id, p);
+      for (const { source, ...person } of people.slice(i, i + 200)) {
+        tx.set("people", person.id, person);
+        tx.set("rosterRows", person.id, source);
+      }
     });
 }

@@ -6,7 +6,14 @@ const original = {
   state: "open",
   created: 0,
 };
-const groups = ["people", "cards", "batches", "activities", "pickups"];
+const groups = [
+  "people",
+  "rosterRows",
+  "cards",
+  "batches",
+  "activities",
+  "pickups",
+];
 const bucket = (id, g) => (id === original.id ? g : "event_" + id + "_" + g);
 const failure = (status, message) =>
   Object.assign(new Error(message), { status });
@@ -97,6 +104,7 @@ export function installWorkspaces(app, organizer) {
       event = await db.get(catalog, id);
     }
     assertOpen(event);
+    req.eventName = event.name;
     req.db = {
       get: (g, key) => db.get(bucket(id, g), key),
       list: (g) => db.list(bucket(id, g)),

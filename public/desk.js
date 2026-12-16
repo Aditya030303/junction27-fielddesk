@@ -462,7 +462,13 @@ function rosterList() {
         personDetails(p) +
         "</div>" +
         pill(
-          !p.approved ? "Ineligible" : p.card ? "Assigned" : "Unassigned",
+          !p.approved
+            ? "Ineligible"
+            : p.entered
+              ? "Entered"
+              : p.card
+                ? "Assigned"
+                : "Unassigned",
           !!p.card,
         ) +
         "</div>",
@@ -483,7 +489,15 @@ function rosterList() {
 }
 function people() {
   return (
-    head("Participants", "Search the roster and check card assignments.") +
+    head(
+      "Participants",
+      "Search the roster and check card assignments.",
+      role === "organizer"
+        ? '<a class="btn primary" href="/api/export.csv?event=' +
+            encodeURIComponent(currentEvent) +
+            '">Export CSV</a>'
+        : "",
+    ) +
     (role === "organizer" ? importForm() : "") +
     '<section class="panel"><label>Search the roster<input id="search" placeholder="Name, email, or team" value="' +
     esc(query) +
@@ -558,13 +572,19 @@ function scanResult() {
         esc(a.name) +
         "</p>" +
         btn("Confirm pickup", "confirm-pickup", "primary");
-  } else if (!p) {
+  } else if (p) {
+    if (p.entered)
+      html += '<p class="notice">Entered · ' + date(p.entered) + "</p>";
+    else if (p.approved)
+      html += btn("Confirm entry", "confirm-entry", "primary");
+    else html += "<p>This registration is ineligible.</p>";
+  } else {
     const selected = data.people.find((p) => p.id === candidate);
     if (selected)
       html +=
         '<div class="notice">' +
         personDetails(selected) +
-        '</div><div class="row">' +
+        '</div><label class="entry-option"><input id="entered" type="checkbox" checked> Mark as entered</label><div class="row">' +
         btn("Confirm assignment", "confirm-assign", "primary") +
         btn("Choose another person", "deselect") +
         "</div>";
@@ -848,13 +868,24 @@ document.addEventListener("click", async (e) => {
     }
     if (act === "confirm-assign") {
       const p = data.people.find((p) => p.id === candidate);
-      await api("assign", { card: card.card.id, person: p.id });
+      const entered = $("#entered").checked;
+      await api("assign", { card: card.card.id, person: p.id, entered });
+      if (entered) p.entered = true;
       p.card = card.card.id;
       team = p.team;
       card = null;
       candidate = "";
       render();
       notify("Card assigned to " + p.name + ". Scan the next card.");
+    }
+    if (act === "confirm-entry") {
+      const scanned = card;
+      const result = await api("entry", { card: scanned.card.id });
+      if (card !== scanned) return;
+      scanned.person.entered = result.entered;
+      const person = data.people.find((p) => p.id === scanned.person.id);
+      if (person) person.entered = result.entered;
+      render();
     }
     if (act === "confirm-pickup") {
       const p = await api("pickup", { card: card.card.id, activity });
