@@ -61,6 +61,13 @@ export async function exportRoster(req, res) {
     });
   }
   const width = headers.length;
+  // Track is always exported: reuse an existing Track column from the
+  // original CSV when there is one, otherwise append one after the
+  // original columns.
+  const trackColumn = headers.findIndex(
+    (label) => String(label).trim().toLowerCase() === "track",
+  );
+  if (trackColumn < 0) headers.push("Track");
   headers.push(
     "QR linked",
     "QR code",
@@ -92,6 +99,11 @@ export async function exportRoster(req, res) {
     source.indices.forEach((index, i) => {
       cells[index] = source.row[i];
     });
+    if (trackColumn >= 0)
+      // Current track wins; keep the imported cell for legacy records whose
+      // track was never stored on the person.
+      cells[trackColumn] = person.track || cells[trackColumn] || "";
+    else cells.push(person.track || "");
     cells.push(
       person.card ? "Yes" : "No",
       person.card,

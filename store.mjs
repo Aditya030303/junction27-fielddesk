@@ -35,6 +35,9 @@ export async function openStore() {
       list: async (group) =>
         (await db.collection(group).get()).docs.map((doc) => doc.data()),
       get: async (group, id) => (await ref(group, id).get()).data(),
+      delete: async (group, id) => {
+        await ref(group, id).delete();
+      },
       transaction: (fn) =>
         db.runTransaction(async (tx) =>
           fn({
@@ -42,6 +45,7 @@ export async function openStore() {
             set: (group, id, value) =>
               tx.set(ref(group, id), value, { merge: true }),
             create: (group, id, value) => tx.create(ref(group, id), value),
+            delete: (group, id) => tx.delete(ref(group, id)),
           }),
         ),
     };
@@ -59,17 +63,20 @@ export async function openStore() {
   const put = db.prepare("INSERT OR REPLACE INTO docs VALUES(?,?,?)");
   const add = db.prepare("INSERT INTO docs VALUES(?,?,?)");
   const get = (group, id) => JSON.parse(read.get(group, id)?.body || "null");
+  const remove = db.prepare("DELETE FROM docs WHERE bucket=? AND id=?");
   const local = {
     get,
     set: (group, id, value) =>
       put.run(group, id, JSON.stringify({ ...get(group, id), ...value })),
     create: (group, id, value) => add.run(group, id, JSON.stringify(value)),
+    delete: (group, id) => remove.run(group, id),
   };
   let queue = Promise.resolve();
   return {
     clear: (g) =>
       queue.then(() => db.prepare("DELETE FROM docs WHERE bucket=?").run(g)),
     get: (g, id) => queue.then(() => get(g, id)),
+    delete: (g, id) => queue.then(() => remove.run(g, id)),
     list: (g) =>
       queue.then(() =>
         db
