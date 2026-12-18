@@ -92,11 +92,14 @@ function mappingProblem(map) {
 // so shared emails with distinct registration IDs all import: the first such
 // row may reuse the legacy email-keyed record, later rows create their own.
 // Safe reimport: unmapped team/role/track/status preserve existing values.
-export function analyzeImport(csv, mapping, existing = []) {
+export function analyzeImport(csv, mapping, existing = [], options = {}) {
+  // Ids known to have come from a previous import (rosterRows). Legacy
+  // records have no origin field; new records carry origin import/manual.
+  const importedIds = options.importedIds ? new Set(options.importedIds) : null;
   const map = normalizeMapping(csv, mapping);
   const problem = mappingProblem(map);
   if (problem)
-    return { problem, map, people: [], skipped: 0, skippedRows: [], missingIds: [], diff: null };
+    return { problem, map, people: [], skipped: 0, skippedRows: [], missingIds: [], missingPeople: [], diff: null };
 
   const byId = new Map(existing.map((p) => [p.id, p]));
   const byRegId = new Map();
@@ -112,6 +115,9 @@ export function analyzeImport(csv, mapping, existing = []) {
   const skippedRows = [];
   const claimed = new Set(); // ids already taken by an earlier row
   const matchedIds = new Set();
+  // Existing people a skipped row in THIS file refers to: never mark them
+  // missing just because their row could not be imported.
+  const protectedIds = new Set();
   let created = 0;
   let updated = 0;
   let becomingIneligible = 0;
@@ -123,23 +129,29 @@ export function analyzeImport(csv, mapping, existing = []) {
     const name = field("name");
     const email = field("email").toLowerCase();
     const regId = field("regId");
-    const skip = (reason) =>
+    const skip = (reason, protect = []) => {
+      for (const person of protect) protectedIds.add(person.id ?? person);
       skippedRows.push({ row: position + 2, reason, name, email });
+    };
 
+    const candidateId = regId ? regIdPersonId(regId) : emailPersonId(email);
+    const emailMatches = email ? byEmail.get(email) || [] : [];
+    const regMatches = regId
+      ? byRegId.get(regId.toLowerCase()) || []
+      : [];
     if (!regId && !email.includes("@"))
       return skip(
         email
           ? "Invalid email and no registration ID."
           : "Missing registration ID and email.",
+        [...emailMatches, ...regMatches],
       );
-
-    const candidateId = regId ? regIdPersonId(regId) : emailPersonId(email);
-    const emailMatches = email ? byEmail.get(email) || [] : [];
     // An email-only row cannot be told apart when several participants share
     // that email; require the registration ID instead of merging wrongly.
     if (!regId && emailMatches.length > 1)
       return skip(
         "Email is shared by multiple participants; import with a registration ID column.",
+        emailMatches,
       );
 
     let prior = null;
@@ -173,12 +185,14 @@ export function analyzeImport(csv, mapping, existing = []) {
         regId
           ? "Duplicate registration ID in this CSV."
           : "Duplicate email in this CSV.",
+        [id],
       );
     // A fresh candidate id that already exists but was not reusable (claimed
     // by an earlier row, or a different registration) must not overwrite it.
     if (!prior && byId.has(id))
       return skip(
         "This row matches an existing participant who was already matched by another row.",
+        [id, ...emailMatches, ...regMatches],
       );
     claimed.add(id);
     if (prior) matchedIds.add(prior.id);
@@ -198,6 +212,7 @@ export function analyzeImport(csv, mapping, existing = []) {
 
     people.push({
       id,
+      origin: "import",
       source: { id, headers: csv.headers, row, position, imported },
       name: name || prior?.name || email || regId,
       email: email || prior?.email || "",
@@ -209,9 +224,29 @@ export function analyzeImport(csv, mapping, existing = []) {
     });
   });
 
-  const missingIds = existing
-    .filter((p) => p.approved && !matchedIds.has(p.id))
-    .map((p) => p.id);
+  // Only people who came from a previous import can be "missing" from this
+  // file. Walk-ins/manual adds are never marked, and neither is anyone a
+  // skipped row in this file refers to.
+  const cameFromImport = (p) =>
+    p.origin === "import" ||
+    (p.origin !== "manual" && !!importedIds?.has(p.id));
+  const missingPeople = existing
+    .filter(
+      (p) =>
+        p.approved &&
+        !matchedIds.has(p.id) &&
+        !protectedIds.has(p.id) &&
+        cameFromImport(p),
+    )
+    .map((p) => ({
+      id: p.id,
+      name: String(p.name || ""),
+      email: String(p.email || ""),
+      team: String(p.team || ""),
+      regId: String(p.regId || ""),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const missingIds = missingPeople.map((p) => p.id);
   return {
     problem: null,
     map,
@@ -219,6 +254,7 @@ export function analyzeImport(csv, mapping, existing = []) {
     skipped: skippedRows.length,
     skippedRows,
     missingIds,
+    missingPeople,
     diff: {
       new: created,
       updated,

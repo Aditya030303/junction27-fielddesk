@@ -236,9 +236,11 @@ installWorkspaces(app, organizer);
 // --- Normalizers: legacy production records may lack track/regId/open/
 // eligibility/void; treat missing fields as defaults everywhere.
 const text = (v) => (typeof v === "string" ? v : v == null ? "" : String(v));
-const personView = (p) =>
-  p && {
-    ...p,
+const personView = (p) => {
+  if (!p) return p;
+  const { origin, ...rest } = p; // internal import/manual marker
+  return {
+    ...rest,
     name: text(p.name),
     email: text(p.email),
     team: text(p.team),
@@ -250,6 +252,7 @@ const personView = (p) =>
     assigned: p.assigned || null,
     entered: p.entered || null,
   };
+};
 const activityView = (a) =>
   a && {
     ...a,
@@ -262,6 +265,12 @@ const activityView = (a) =>
       track: text(a.eligibility?.track),
     },
   };
+// Volunteers confirm identity only: masked email, never the live card code.
+const personViewForRole = (p, role) => {
+  const view = personView(p);
+  if (!view || role === "organizer") return view;
+  return { ...view, email: maskEmail(view.email), card: null, assigned: null };
+};
 const maskEmail = (email) => {
   const value = text(email);
   const at = value.indexOf("@");
@@ -344,7 +353,7 @@ app.get("/api/search", async (req, res) => {
       role: text(p.role),
       track: text(p.track),
       approved: !!p.approved,
-      card: p.card || null,
+      card: req.role === "organizer" ? p.card || null : null,
       entered: p.entered || null,
       regId: text(p.regId),
     }));
@@ -358,10 +367,18 @@ function csv(req) {
     throw fail(400, e.message);
   }
 }
+async function analyzeWithOrigin(req, parsed) {
+  const [existing, rosterRows] = await Promise.all([
+    req.db.list("people"),
+    req.db.list("rosterRows"),
+  ]);
+  return analyzeImport(parsed, req.body?.mapping, existing, {
+    importedIds: rosterRows.map((row) => row.id),
+  });
+}
 app.post("/api/import/preview", organizer, async (req, res) => {
   const parsed = csv(req);
-  const existing = await req.db.list("people");
-  const analysis = analyzeImport(parsed, req.body?.mapping, existing);
+  const analysis = await analyzeWithOrigin(req, parsed);
   res.json({
     headers: parsed.headers,
     rows: parsed.rows.slice(0, 3),
@@ -369,12 +386,12 @@ app.post("/api/import/preview", organizer, async (req, res) => {
     defaults: parsed.defaults,
     diff: analysis.diff, // null when name/identity columns are unknown
     skippedRows: analysis.skippedRows,
+    missingPeople: analysis.missingPeople || [],
   });
 });
 app.post("/api/import", organizer, async (req, res) => {
   const parsed = csv(req);
-  const existing = await req.db.list("people");
-  const analysis = analyzeImport(parsed, req.body?.mapping, existing);
+  const analysis = await analyzeWithOrigin(req, parsed);
   if (analysis.problem) throw fail(400, analysis.problem);
   const markMissing = req.body?.markMissing === true;
   const markedMissing = markMissing ? analysis.missingIds.length : 0;
@@ -558,7 +575,16 @@ const cardId = (value) => {
 app.get("/api/cards/:id", async (req, res) => {
   const card = await req.db.get("cards", cardId(req.params.id));
   if (!card) throw fail(404, "Unknown card. Check the printed code.");
-  const person = card.person ? await req.db.get("people", card.person) : null;
+  // Organizers still see who held a void/unassigned card, so a pickup made
+  // before the void can be undone. Volunteers never see the last holder.
+  // Only in a pickup context (activity given): in assign mode an
+  // unassigned card must still read as a fresh card.
+  const holderId =
+    card.person ||
+    (req.role === "organizer" && req.query.activity
+      ? card.lastPerson
+      : null);
+  const person = holderId ? await req.db.get("people", holderId) : null;
   const pickup =
     person && req.query.activity
       ? await req.db.get(
@@ -566,14 +592,18 @@ app.get("/api/cards/:id", async (req, res) => {
           activityId(req.query.activity) + "_" + person.id,
         )
       : null;
+  const { lastPerson, ...cardRest } = card;
   res.json({
     card: {
-      ...card,
+      ...cardRest,
       person: card.person || null,
+      ...(req.role === "organizer"
+        ? { lastPerson: lastPerson || null }
+        : {}),
       void: !!card.void,
       voidedAt: card.voidedAt || null,
     },
-    person: personView(person) || null,
+    person: personViewForRole(person, req.role) || null,
     pickup: pickup || null,
   });
 });
@@ -597,7 +627,7 @@ app.post("/api/assign", async (req, res) => {
         409,
         "This card or participant already has an assignment. Scan again.",
       );
-    tx.set("cards", id, { person: pid });
+    tx.set("cards", id, { person: pid, lastPerson: null });
     const assigned = Date.now();
     tx.set("people", pid, {
       card: id,
@@ -671,7 +701,8 @@ app.post("/api/pickup", async (req, res) => {
       );
     if (
       activity.eligibility.type === "track" &&
-      text(p.track) !== activity.eligibility.track
+      text(p.track).trim().toLowerCase() !==
+        activity.eligibility.track.trim().toLowerCase()
     )
       throw fail(
         403,
@@ -706,7 +737,7 @@ app.post("/api/unassign", organizer, async (req, res) => {
     if (!card) throw fail(404, "Unknown card. Check the printed code.");
     if (!card.person) throw fail(409, "This card is not assigned.");
     const person = await tx.get("people", card.person);
-    tx.set("cards", id, { person: null });
+    tx.set("cards", id, { person: null, lastPerson: card.person });
     if (person?.card === id)
       tx.set("people", person.id, { card: null, assigned: null });
     auditInTx(tx, "unassign", req, {
@@ -729,7 +760,12 @@ app.post("/api/void", organizer, async (req, res) => {
     if (!card) throw fail(404, "Unknown card. Check the printed code.");
     if (card.void) return; // idempotent repeat
     const person = card.person ? await tx.get("people", card.person) : null;
-    tx.set("cards", id, { void: true, voidedAt: Date.now(), person: null });
+    tx.set("cards", id, {
+      void: true,
+      voidedAt: Date.now(),
+      person: null,
+      lastPerson: card.person || card.lastPerson || null,
+    });
     if (person?.card === id)
       tx.set("people", person.id, { card: null, assigned: null });
     auditInTx(tx, "void", req, {
@@ -765,20 +801,30 @@ app.post("/api/undo-entry", organizer, async (req, res) => {
   res.json({ ok: true });
 });
 app.post("/api/undo-pickup", organizer, async (req, res) => {
-  const id = cardId(req.body?.card),
-    aid = activityId(req.body?.activity);
+  const aid = activityId(req.body?.activity);
+  // Undo must stay possible after the card was voided/unassigned: resolve
+  // the participant from the card's last holder, or directly by person id.
+  const personId = /^[a-f0-9]{64}$/.test(req.body?.person || "")
+    ? req.body.person
+    : null;
+  const id = personId && !req.body?.card ? null : cardId(req.body?.card);
   await req.db.transaction(async (tx) => {
-    const card = await tx.get("cards", id);
-    if (!card) throw fail(404, "Unknown card. Check the printed code.");
-    if (!card.person) throw fail(400, "Scan an assigned card.");
-    const key = aid + "_" + card.person;
+    const card = id ? await tx.get("cards", id) : null;
+    if (id && !card) throw fail(404, "Unknown card. Check the printed code.");
+    const holder = personId || card?.person || card?.lastPerson;
+    if (!holder)
+      throw fail(
+        400,
+        "Scan the card that was used, or select the participant, to undo a pickup.",
+      );
+    const key = aid + "_" + holder;
     const [person, prior, activity] = await Promise.all([
-      tx.get("people", card.person),
+      tx.get("people", holder),
       tx.get("pickups", key),
       tx.get("activities", aid),
     ]);
     if (!prior)
-      throw fail(409, "No pickup is recorded for this card and activity.");
+      throw fail(409, "No pickup is recorded for this participant and activity.");
     tx.delete("pickups", key);
     if (activity)
       tx.set("activities", aid, {
@@ -789,10 +835,18 @@ app.post("/api/undo-pickup", organizer, async (req, res) => {
         "Undid pickup" +
         (activity ? ' "' + activity.name + '"' : "") +
         (person ? " for " + text(person.name) : "") +
-        " (card " +
-        id +
-        ").",
-      person: person?.id || card.person,
+        (id
+          ? " (card " +
+            id +
+            (card?.void
+              ? ", since voided"
+              : !card?.person
+                ? ", since unassigned"
+                : "") +
+            ")"
+          : "") +
+        ".",
+      person: person?.id || holder,
       personName: person ? text(person.name) : null,
       card: id,
       activity: aid,
@@ -866,7 +920,7 @@ app.post("/api/people", organizer, async (req, res) => {
   // different record that happens to hold the derived id.
   while (existing.some((p) => p.id === id))
     id = randomBytes(32).toString("hex");
-  const person = { id, ...input };
+  const person = { id, ...input, origin: "manual" };
   await req.db.transaction((tx) => {
     tx.set("people", id, person);
     auditInTx(tx, "person-add", req, {

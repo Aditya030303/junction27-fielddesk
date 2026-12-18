@@ -13,6 +13,32 @@ function csvCell(value) {
   return '"' + text.replaceAll('"', '""') + '"';
 }
 
+// Columns that mirror the live participant record. Later corrections
+// (edit participant, mark ineligible) must win over the original CSV cell;
+// every other original column is exported as imported.
+const LIVE_COLUMNS = new Map([
+  ["name", (p) => p.name],
+  ["full name", (p) => p.name],
+  ["participant name", (p) => p.name],
+  ["email", (p) => p.email],
+  ["email address", (p) => p.email],
+  ["e-mail", (p) => p.email],
+  ["team", (p) => p.team],
+  ["team name", (p) => p.team],
+  ["team role", (p) => p.role],
+  ["role", (p) => p.role],
+  ["track", (p) => p.track || null], // null: legacy record, keep imported cell
+  ["participant id", (p) => p.regId],
+  ["registration id", (p) => p.regId],
+  ["reg id", (p) => p.regId],
+  ["regid", (p) => p.regId],
+  ["registration number", (p) => p.regId],
+  ["reg number", (p) => p.regId],
+  ["registration status", (p) => (p.approved ? "Approved" : "Ineligible")],
+  ["status", (p) => (p.approved ? "Approved" : "Ineligible")],
+  ["eligible", (p) => (p.approved ? "Yes" : "No")],
+]);
+
 function fallback(person) {
   return {
     headers: ["Name", "Email", "Team", "Team role", "Eligible"],
@@ -49,6 +75,13 @@ export async function exportRoster(req, res) {
   // Match repeated headings by occurrence, even across imports with different layouts.
   for (const { source } of records) {
     const seen = new Map();
+    const liveSeen = new Set();
+    source.live = source.headers.map((label) => {
+      const key = String(label).trim().toLowerCase();
+      if (!LIVE_COLUMNS.has(key) || liveSeen.has(key)) return null;
+      liveSeen.add(key);
+      return LIVE_COLUMNS.get(key);
+    });
     source.indices = source.headers.map((label) => {
       const ordinal = seen.get(label) ?? 0;
       seen.set(label, ordinal + 1);
@@ -97,7 +130,11 @@ export async function exportRoster(req, res) {
   for (const { person, source } of records) {
     const cells = Array(width).fill("");
     source.indices.forEach((index, i) => {
-      cells[index] = source.row[i];
+      const live = source.live?.[i];
+      // Current record wins for mirrored columns; keep the imported cell
+      // only when the live value is empty (legacy records).
+      const liveValue = live ? live(person) : null;
+      cells[index] = live && liveValue != null ? liveValue : source.row[i];
     });
     if (trackColumn >= 0)
       // Current track wins; keep the imported cell for legacy records whose

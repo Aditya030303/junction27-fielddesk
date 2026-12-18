@@ -219,6 +219,8 @@ let role = null,
   searchTicket = 0,
   auditTicket = 0,
   loadedOnce = false,
+  rosterRead = 0,
+  refreshTicket = 0,
   toastTimer;
 store.remove("fielddesk-desk"); // legacy key from the old desk setup; never read again
 const downloadedBatches = new Set();
@@ -341,6 +343,8 @@ function selectEvent(id) {
   teamInfo = null;
   auditEntries = null;
   loadedOnce = false;
+  refreshTicket++; // any in-flight refresh belongs to the old workspace
+  rosterRead = 0;
   data = { people: null, batches: [], activities: [], summary: null, eventName: "" };
 }
 async function loadEvents() {
@@ -360,11 +364,15 @@ function summary() {
     pickups: data.activities.reduce((s, a) => s + (a.count || 0), 0),
   };
 }
-let rosterRead = 0;
 async function refresh(force = false) {
   if (!currentEvent) return;
+  const ticket = ++refreshTicket;
+  const event = currentEvent;
   const cached = !force && Date.now() - rosterRead < 120000 && data.people;
   const fresh = await api("workspace" + (cached ? "?roster=cached" : ""));
+  // A slow response for a previous workspace (or an older refresh) must
+  // never overwrite the workspace now on screen.
+  if (ticket !== refreshTicket || event !== currentEvent) return;
   if (fresh.people) rosterRead = Date.now();
   data = {
     people: fresh.people ?? (cached ? data.people : null),
@@ -901,10 +909,11 @@ function recoveryPanel() {
   if (role !== "organizer" || !card) return "";
   const p = card.person;
   const actions = [];
-  if (p && !card.card.void)
+  if (p && card.card.person && !card.card.void)
     actions.push(["unassign", "Unassign card", "undo"]);
   if (!card.card.void) actions.push(["void", "Void card", "ban"]);
-  if (p?.entered) actions.push(["undo-entry", "Undo entry", "undo"]);
+  if (p?.entered && card.card.person)
+    actions.push(["undo-entry", "Undo entry", "undo"]);
   if (mode === "pickup" && card.pickup)
     actions.push(["undo-pickup", "Undo pickup", "undo"]);
   if (!actions.length) return "";
@@ -973,6 +982,16 @@ function scanResult() {
         " Issue the participant a fresh card.",
     );
     if (p) html += '<div class="person-card">' + personLine(p) + "</div>";
+    if (card.pickup)
+      html += stateBanner(
+        "info",
+        "check",
+        "Already collected",
+        (a ? a.name : "This activity") +
+          " was collected " +
+          date(card.pickup.time) +
+          " before this card was voided/unassigned. An organizer can undo the pickup below.",
+      );
   } else if (mode === "pickup") {
     if (!a) {
       html += stateBanner(
@@ -1018,7 +1037,7 @@ function scanResult() {
         const e = a.eligibility || { type: "all" };
         const mismatch =
           (e.type === "entered" && !p.entered) ||
-          (e.type === "track" && p.track && e.track && p.track !== e.track);
+          (e.type === "track" && p.track && e.track && p.track.trim().toLowerCase() !== e.track.trim().toLowerCase());
         if (mismatch)
           html += stateBanner(
             "warn",
@@ -1324,6 +1343,31 @@ function importForm() {
       "</div>"
     : '<p class="notice">Choose a Name column plus an Email or Participant ID column to see the change preview.</p>';
   const skipped = preview.skippedRows || [];
+  const missingPeople = preview.missingPeople || [];
+  const missingHtml = missingPeople.length
+    ? '<h3 class="sub-title">Missing from this file (' +
+      fmt(missingPeople.length) +
+      ')</h3><p class="hint">Only people from a previous import are listed. Walk-ins and skipped rows are never marked. If you tick the box below, exactly these people become ineligible:</p><div class="sample"><table><tr><th>Name</th><th>Participant ID</th><th>Team</th><th>Email</th></tr>' +
+      missingPeople
+        .slice(0, 100)
+        .map(
+          (p) =>
+            "<tr><td>" +
+            esc(p.name || "—") +
+            "</td><td>" +
+            esc(p.regId || "—") +
+            "</td><td>" +
+            esc(p.team || "—") +
+            "</td><td>" +
+            esc(p.email || "—") +
+            "</td></tr>",
+        )
+        .join("") +
+      "</table></div>" +
+      (missingPeople.length > 100
+        ? '<p class="hint">…and ' + fmt(missingPeople.length - 100) + " more.</p>"
+        : "")
+    : "";
   return (
     '<form class="panel" id="import"><h2>Review ' +
     fmt(preview.count) +
@@ -1333,6 +1377,7 @@ function importForm() {
     "</div>" +
     '<div id="import-diff">' +
     diffHtml +
+    missingHtml +
     skippedTable(skipped) +
     "</div>" +
     '<div class="sample"><table><caption class="sr-only">First rows of the CSV</caption><tr>' +
