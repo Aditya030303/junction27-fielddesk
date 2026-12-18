@@ -1,6 +1,9 @@
 // Volunteer data minimisation, organizer-only enforcement, CSV export
-// safety, and the audit trail (with desk labels).
+// safety, and the audit trail (timestamp, role, action, details).
 import { test, before, after } from "node:test";
+import { connect } from "node:net";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 import {
   startServer,
@@ -166,9 +169,8 @@ test("export CSV escapes formula cells and includes Track, QR, entry and pickup 
   );
 });
 
-test("audit records assign, pickup, import and person-add with the desk label", async () => {
-  const org = organizer.with({ desk: "Gate A" });
-  const { client } = await freshWorkspace("Audit Trail", org);
+test("audit records assign, pickup, import and person-add with role and timestamp", async () => {
+  const { client } = await freshWorkspace("Audit Trail");
 
   const person = await importOne(client, {
     name: "Ravi Teja",
@@ -206,9 +208,12 @@ test("audit records assign, pickup, import and person-add with the desk label", 
   }
   for (const type of ["assign", "pickup", "import", "person-add"]) {
     const entry = audit.json.entries.find((e) => e.type === type);
-    assert.equal(entry.desk, "Gate A", `${type} entry should carry the desk label`);
     assert.equal(entry.role, "organizer");
+    assert.equal(typeof entry.time, "number", `${type} entry should carry a timestamp`);
+    assert.equal(typeof entry.detail, "string");
   }
+  for (const entry of audit.json.entries)
+    assert.ok(!("desk" in entry), "audit entries must not carry a desk field: " + JSON.stringify(entry));
   // Newest first.
   const times = audit.json.entries.map((e) => e.time).filter((t) => typeof t === "number");
   const sorted = [...times].sort((a, b) => b - a);
@@ -221,4 +226,99 @@ test("audit records assign, pickup, import and person-add with the desk label", 
     filtered.json.entries.every((e) => e.type === "pickup"),
     "type filter should return only pickup entries",
   );
+});
+
+// Older versions recorded a per-device desk label from an X-Desk header.
+// The header is now ignored entirely: even a hostile or non-ASCII value
+// must not break the request or leak into the audit trail, and entries
+// written before the change (still carrying the old field) must list
+// normally with the field stripped.
+test("weird legacy X-Desk header is ignored and old audit entries list without a desk field", async () => {
+  const { id, client } = await freshWorkspace("Legacy Header");
+
+  // Seed a pre-redesign audit entry, desk field and all, straight into the
+  // local store the way an upgraded production database would still hold it.
+  const legacyId = Date.now() + "-legacy0001";
+  const db = new DatabaseSync(join(server.dataDir, "desk.sqlite"));
+  try {
+    db.exec("PRAGMA busy_timeout = 5000");
+    db.prepare("INSERT INTO docs VALUES (?, ?, ?)").run(
+      "eventAudit",
+      legacyId,
+      JSON.stringify({
+        id: legacyId,
+        time: Date.now(),
+        type: "assign",
+        role: "organizer",
+        desk: "Gate A",
+        detail: "Legacy entry from before the redesign.",
+        person: null,
+        personName: null,
+        card: null,
+        activity: null,
+        activityName: null,
+      }),
+    );
+  } finally {
+    db.close();
+  }
+
+  // Hostile ASCII value through the normal client.
+  const hostile = client.with({
+    headers: { "x-desk": 'Gate <script>alert(1)</script> "quoted"' },
+  });
+  let res = await hostile.post("/api/activities", {
+    name: "Legacy Header Lunch",
+    eligibilityType: "all",
+  });
+  assert.ok([200, 201].includes(res.status), res.text);
+
+  // Emoji value: fetch/Headers reject non-Latin-1 header values, so send
+  // the request over a raw socket with the header as UTF-8 bytes, the way
+  // a stale browser tab or another client could put it on the wire.
+  const body = JSON.stringify({
+    name: "Emoji Header Snack",
+    eligibilityType: "all",
+  });
+  const raw = await new Promise((resolve, reject) => {
+    const socket = connect(server.port, "127.0.0.1");
+    const chunks = [];
+    socket.setTimeout(5000, () => socket.destroy(new Error("raw request timed out")));
+    socket.on("error", reject);
+    socket.on("data", (chunk) => chunks.push(chunk));
+    socket.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    socket.on("connect", () => {
+      socket.end(
+        "POST /api/activities HTTP/1.1\r\n" +
+          "Host: 127.0.0.1\r\n" +
+          "Connection: close\r\n" +
+          "Content-Type: application/json\r\n" +
+          "Content-Length: " + Buffer.byteLength(body) + "\r\n" +
+          "Cookie: " + client.cookie + "\r\n" +
+          "X-Workspace: " + id + "\r\n" +
+          "X-Desk: 🚀💥 Desk ١٢٣\r\n" +
+          "\r\n" +
+          body,
+        "utf8",
+      );
+    });
+  });
+  const status = Number(raw.split(" ")[1]);
+  assert.ok([200, 201].includes(status), "emoji X-Desk request failed:\n" + raw);
+
+  res = await client.get("/api/audit?limit=200");
+  assert.equal(res.status, 200, res.text);
+  for (const entry of res.json.entries) {
+    assert.ok(!("desk" in entry), "audit entry leaked a desk field: " + JSON.stringify(entry));
+    assert.ok(
+      !String(entry.detail).includes("🚀") && !String(entry.detail).includes("<script>"),
+      "ignored header value leaked into audit detail: " + JSON.stringify(entry),
+    );
+  }
+  const legacy = res.json.entries.find((e) => e.id === legacyId);
+  assert.ok(legacy, "legacy audit entry should still list");
+  assert.equal(legacy.detail, "Legacy entry from before the redesign.");
+  assert.equal(legacy.role, "organizer");
+  const created = res.json.entries.filter((e) => e.type === "activity-create");
+  assert.ok(created.length >= 2, "both header-carrying requests should be audited");
 });

@@ -20,7 +20,7 @@ import {
 import { exportRoster } from "./export.mjs";
 import { printCards } from "./badges.mjs";
 import { installWorkspaces } from "./workspaces.mjs";
-import { auditInTx, recordAudit, sanitizeDesk, sortAudit } from "./audit.mjs";
+import { auditInTx, recordAudit, sortAudit } from "./audit.mjs";
 import { createRateLimiter, envLimit, clientKey } from "./ratelimit.mjs";
 
 const app = express();
@@ -224,7 +224,6 @@ app.post("/api/logout", (req, res) =>
 app.use("/api", async (req, res, next) => {
   req.role = auth(req);
   if (!req.role) throw fail(401, "Sign in with your staff code.");
-  req.desk = sanitizeDesk(req.get("X-Desk"));
   req.db = await store();
   next();
 });
@@ -915,7 +914,6 @@ app.get("/api/audit", organizer, async (req, res) => {
       time: entry.time,
       type: entry.type,
       role: entry.role || null,
-      desk: entry.desk || "",
       detail: entry.detail || "",
       person: entry.person || null,
       personName: entry.personName || null,

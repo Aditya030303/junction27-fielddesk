@@ -114,25 +114,25 @@ export async function startServer(overrides = {}) {
   throw new Error("Server failed to start after retries.\n" + lastLog);
 }
 
-// Minimal cookie-aware API client. One client = one staff session, an
-// optional workspace (X-Workspace) and an optional desk label (X-Desk).
+// Minimal cookie-aware API client. One client = one staff session and an
+// optional workspace (X-Workspace). `headers` carries any extra raw headers
+// a test wants to send (for example a legacy header the API must ignore).
 export class Client {
-  constructor(base, { cookie = "", workspace = null, desk = null } = {}) {
+  constructor(base, { cookie = "", workspace = null, headers = {} } = {}) {
     this.base = base;
     this.cookie = cookie;
     this.workspace = workspace;
-    this.desk = desk;
+    this.headers = headers;
   }
 
-  with({ workspace = this.workspace, desk = this.desk } = {}) {
-    return new Client(this.base, { cookie: this.cookie, workspace, desk });
+  with({ workspace = this.workspace, headers = this.headers } = {}) {
+    return new Client(this.base, { cookie: this.cookie, workspace, headers });
   }
 
   async request(method, path, body) {
-    const headers = {};
+    const headers = { ...this.headers };
     if (this.cookie) headers.cookie = this.cookie;
     if (this.workspace) headers["x-workspace"] = this.workspace;
-    if (this.desk) headers["x-desk"] = this.desk;
     const init = { method, headers, redirect: "manual" };
     if (body !== undefined) {
       headers["content-type"] = "application/json";

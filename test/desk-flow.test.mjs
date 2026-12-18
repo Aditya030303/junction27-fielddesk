@@ -1,4 +1,4 @@
-// Scan-desk flow: assign/unassign/reassign, void cards, pickup rules
+// Scanning flow: assign/unassign/reassign, void cards, pickup rules
 // (duplicate, eligibility, closed activity, undo), walk-ins and edits.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";

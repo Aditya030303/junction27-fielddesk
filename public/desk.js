@@ -1,4 +1,4 @@
-// Junction 2027 Fielddesk — vanilla JS event desk.
+// Junction 2027 Fielddesk — vanilla JS check-in and pickup app.
 // All user data is escaped with esc(); events are delegated via data-act.
 const $ = (s) => document.querySelector(s);
 const esc = (value) =>
@@ -31,7 +31,9 @@ const store = {
 
 // ---------- icons (inline SVG only, CSP self-only) ----------
 const paths = {
-  desk: "M3 7h6l6 10h6M3 17h6l6-10h6",
+  route: "M3 7h6l6 10h6M3 17h6l6-10h6",
+  more: "M5 12h.5M12 12h.5M19 12h.5",
+  sliders: "M5 7h9m4 0h1M5 17h3m4 0h7M14 4v6M8 14v6",
   home: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   people:
     "M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M17 4a4 4 0 0 1 0 7m1 4a4 4 0 0 1 3 4v2",
@@ -71,38 +73,89 @@ const icon = (k, cls = "icon") =>
   paths[k] +
   '"/></svg>';
 const brand =
-  '<div class="brand"><i>' +
-  icon("desk") +
-  "</i><span>Fielddesk<small>Junction 2027</small></span></div>";
+  '<div class="brand"><img class="brand-logo" src="/logo-dark.png" alt="Junction 2027" width="1000" height="310">' +
+  "<span>Fielddesk<small>Check-in &amp; pickups</small></span></div>";
 
-// Metro / track-line motif: three coloured lines with station dots.
-function metroSvg(cls = "metro") {
+// ---------- hero scene ----------
+// One strong, simple element: a clean metro train on an orange route
+// line with station nodes. No annotations, no grid, no clutter.
+function heroScene(cls = "scene-svg") {
   return (
-    '<svg class="' +
-    cls +
-    '" viewBox="0 0 640 220" preserveAspectRatio="none" aria-hidden="true">' +
-    '<path class="line line-purple" d="M-10 170 C140 170 190 60 330 60 S 560 150 660 130"/>' +
-    '<path class="line line-teal" d="M-10 90 C150 90 240 190 390 180 S 570 70 660 80"/>' +
-    '<path class="line line-orange" d="M-10 200 C180 200 300 110 450 120 S 600 40 660 30"/>' +
-    '<g class="stations">' +
-    '<circle cx="120" cy="140" r="7"/><circle cx="330" cy="60" r="7"/><circle cx="520" cy="140" r="7"/>' +
-    '<circle cx="210" cy="140" r="7"/><circle cx="470" cy="150" r="7"/><circle cx="300" cy="150" r="7"/>' +
-    "</g></svg>"
+    '<svg class="' + cls + '" viewBox="0 0 960 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+    "<defs>" +
+    '<linearGradient id="trainBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f8f9"/><stop offset=".55" stop-color="#c9d8de"/><stop offset="1" stop-color="#8fa9b3"/></linearGradient>' +
+    '<linearGradient id="trainGlass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#175263"/><stop offset="1" stop-color="#081c24"/></linearGradient>' +
+    '<linearGradient id="trainTeal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2fd3cc"/><stop offset="1" stop-color="#007a7d"/></linearGradient>' +
+    '<radialGradient id="heroGlow" cx=".78" cy=".1" r=".9"><stop offset="0" stop-color="#00bcb7" stop-opacity=".28"/><stop offset=".6" stop-color="#00bcb7" stop-opacity=".06"/><stop offset="1" stop-color="#00bcb7" stop-opacity="0"/></radialGradient>' +
+    "</defs>" +
+    '<rect width="960" height="420" fill="url(#heroGlow)"/>' +
+    // quiet skyline silhouettes
+    '<g fill="#0d2530" opacity=".75"><rect x="36" y="150" width="72" height="180"/><rect x="122" y="110" width="54" height="220"/><rect x="792" y="128" width="62" height="202"/><rect x="866" y="176" width="58" height="154"/></g>' +
+    '<g fill="#ffb25e" opacity=".65"><rect x="56" y="182" width="8" height="10"/><rect x="82" y="220" width="8" height="10"/><rect x="140" y="150" width="8" height="10"/><rect x="812" y="168" width="8" height="10"/><rect x="886" y="214" width="8" height="10"/></g>' +
+    // track
+    '<line x1="0" y1="338" x2="960" y2="338" stroke="#3d5a66" stroke-width="5"/>' +
+    '<g stroke="#2c4a55" stroke-width="7">' +
+    Array.from({ length: 17 }, (_, i) => '<line x1="' + (24 + i * 56) + '" y1="330" x2="' + (12 + i * 56) + '" y2="348"/>').join("") +
+    "</g>" +
+    // train
+    '<g class="scene-train">' +
+    '<ellipse cx="480" cy="342" rx="330" ry="14" fill="#000" opacity=".35"/>' +
+    '<path d="M196 318 L196 150 Q196 104 252 104 L690 104 Q756 104 782 158 L800 212 Q806 232 806 258 L806 318 Z" fill="url(#trainBody)"/>' +
+    '<path d="M196 268 L806 268 L806 318 L196 318 Z" fill="url(#trainTeal)"/>' +
+    '<rect x="196" y="238" width="610" height="16" fill="#ff7d0b"/>' +
+    '<g fill="url(#trainGlass)"><rect x="228" y="138" width="86" height="72" rx="10"/><rect x="338" y="138" width="86" height="72" rx="10"/><rect x="448" y="138" width="86" height="72" rx="10"/><rect x="558" y="138" width="86" height="72" rx="10"/><path d="M668 138 L716 138 Q752 138 770 182 L782 210 L668 210 Z"/></g>' +
+    '<g fill="#ffffff" opacity=".14"><polygon points="248,210 282,138 306,138 272,210"/><polygon points="468,210 502,138 526,138 492,210"/></g>' +
+    '<g stroke="#0a2029" stroke-width="3" opacity=".35"><line x1="326" y1="128" x2="326" y2="318"/><line x1="546" y1="128" x2="546" y2="318"/><line x1="656" y1="128" x2="656" y2="318"/></g>' +
+    '<rect x="404" y="76" width="150" height="18" rx="9" fill="#47616d"/>' +
+    '<path d="M448 76 L482 44 L516 76 M430 40 H534" fill="none" stroke="#8fa9b3" stroke-width="5" stroke-linecap="round"/>' +
+    '<circle cx="776" cy="286" r="11" fill="#fff3d6" stroke="#0a2029" stroke-width="3"/>' +
+    '<g fill="#0a1a21"><rect x="252" y="318" width="120" height="18" rx="8"/><rect x="596" y="318" width="120" height="18" rx="8"/></g>' +
+    '<g fill="#0a1a21" stroke="#5d7884" stroke-width="4"><circle cx="282" cy="340" r="13"/><circle cx="342" cy="340" r="13"/><circle cx="626" cy="340" r="13"/><circle cx="686" cy="340" r="13"/></g>' +
+    "</g>" +
+    // orange route line with station nodes
+    '<path class="scene-route" d="M40 388 H920" fill="none" stroke="#ff7d0b" stroke-width="4" stroke-dasharray="2 14" stroke-linecap="round"/>' +
+    [150, 480, 810].map((x, i) =>
+      '<circle cx="' + x + '" cy="388" r="' + (i === 1 ? 15 : 10) + '" fill="#ff7d0b" opacity=".22"/>' +
+      '<circle cx="' + x + '" cy="388" r="' + (i === 1 ? 7 : 5) + '" fill="#0b151c" stroke="#ff7d0b" stroke-width="3"/>'
+    ).join("") +
+    "</svg>"
   );
 }
-function emptyState(title, detail, action = "") {
+// Gate visual for the scanner: a simple QR target with corner brackets.
+function gateArt() {
+  let modules = "";
+  for (let i = 0; i < 9; i++)
+    for (let j = 0; j < 9; j++) {
+      const finder = (i < 3 && j < 3) || (i > 5 && j < 3) || (i < 3 && j > 5);
+      if (!finder && (i * 11 + j * 7 + i * j) % 3 === 0) continue;
+      modules += '<rect x="' + (96 + i * 16) + '" y="' + (34 + j * 16) + '" width="13" height="13" rx="2" fill="' +
+        ((i + j) % 5 === 0 ? "#00bcb7" : "#d9e6ea") + '" opacity="' + (finder ? ".95" : ".75") + '"/>';
+    }
+  const finderSq = (x, y) =>
+    '<rect x="' + x + '" y="' + y + '" width="44" height="44" rx="6" fill="none" stroke="#ff7d0b" stroke-width="6"/>' +
+    '<rect x="' + (x + 14) + '" y="' + (y + 14) + '" width="16" height="16" rx="3" fill="#ff7d0b"/>';
   return (
-    '<div class="empty-state"><svg viewBox="0 0 120 80" aria-hidden="true" class="empty-art">' +
-    '<path class="line line-purple" d="M4 62 C34 62 44 26 72 26 S 108 48 118 44"/>' +
-    '<path class="line line-teal" d="M4 36 C36 36 52 66 84 60 S 110 34 118 36"/>' +
-    '<circle cx="44" cy="44" r="5" class="station-dot"/><circle cx="84" cy="46" r="5" class="station-dot"/>' +
-    "</svg><h3>" +
-    esc(title) +
-    "</h3><p>" +
-    esc(detail) +
-    "</p>" +
-    action +
-    "</div>"
+    '<svg class="gate-art" viewBox="0 0 336 212" aria-hidden="true">' +
+    modules + finderSq(92, 30) + finderSq(200, 30) + finderSq(92, 138) +
+    '<g fill="none" stroke="#ff7d0b" stroke-width="6" stroke-linecap="round">' +
+    '<path d="M16 50 V16 H50"/><path d="M286 16 H320 V50"/><path d="M320 162 V196 H286"/><path d="M50 196 H16 V162"/></g>' +
+    "</svg>"
+  );
+}
+// Empty state: one quiet route-line mark, then plain words.
+function emptyState(title, detail, action = "") {
+  const art =
+    '<svg viewBox="0 0 280 92" aria-hidden="true" class="empty-art">' +
+    '<path d="M24 58 H256" fill="none" stroke="#ff7d0b" stroke-width="4" stroke-dasharray="2 12" stroke-linecap="round"/>' +
+    '<circle cx="58" cy="58" r="6" fill="#0b151c" stroke="#00bcb7" stroke-width="3"/>' +
+    '<circle cx="140" cy="58" r="16" fill="#ff7d0b" opacity=".2"/><circle cx="140" cy="58" r="8" fill="#0b151c" stroke="#ff7d0b" stroke-width="3"/>' +
+    '<circle cx="222" cy="58" r="6" fill="#0b151c" stroke="#00bcb7" stroke-width="3"/>' +
+    '<g fill="none" stroke="#5fe3dd" stroke-width="3" stroke-linecap="round"><path d="M104 34 V20 Q104 12 114 12 H160 Q176 12 184 26 L188 34"/><path d="M104 34 H188"/></g>' +
+    '<rect x="104" y="30" width="84" height="5" fill="#ff7d0b"/>' +
+    "</svg>";
+  return (
+    '<div class="empty-state">' + art + "<h3>" + esc(title) + "</h3><p>" +
+    esc(detail) + "</p>" + action + "</div>"
   );
 }
 const skeleton = (rows = 4) =>
@@ -114,18 +167,20 @@ const skeleton = (rows = 4) =>
 // ---------- state ----------
 const nav = {
   overview: ["Overview", "home", "Home"],
-  scan: ["Scan desk", "scan", "Scan"],
+  scan: ["Scanner", "scan", "Scan"],
   people: ["Participants", "people", "People"],
   stations: ["Activities", "station", "Activity"],
   cards: ["ID cards", "cards", "Cards"],
   audit: ["Audit", "audit", "Audit"],
-  events: ["Workspaces", "desk", "Events"],
+  events: ["Events", "route", "Events"],
 };
 let role = null,
   data = { people: null, batches: [], activities: [], summary: null, eventName: "" },
   events = [],
   currentEvent = sessionStorage.getItem("event") || "junction27",
-  deskLabel = store.get("fielddesk-desk"),
+  moreOpen = false,
+  showFilters = true,
+  usedCamera = false,
   view = "overview",
   mode = "assign",
   activity = "",
@@ -165,6 +220,7 @@ let role = null,
   auditTicket = 0,
   loadedOnce = false,
   toastTimer;
+store.remove("fielddesk-desk"); // legacy key from the old desk setup; never read again
 const downloadedBatches = new Set();
 const batchFormats = new Map();
 const fmt = (n) => Number(n || 0).toLocaleString("en-IN");
@@ -188,38 +244,48 @@ function eventName() {
 }
 function notify(s) {
   const t = $("#toast");
-  t.textContent = s;
+  t.innerHTML = icon("check", "icon toast-icon") + "<span>" + esc(s) + "</span>";
   t.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
-    t.textContent = "";
+    t.innerHTML = "";
     t.classList.remove("show");
-  }, 6500);
+  }, 4500);
 }
 
 // ---------- api ----------
 async function api(path, body) {
+  // Only server-issued ids go in headers; no user-typed string is ever a header.
   const headers = { "X-Workspace": currentEvent };
-  if (deskLabel) headers["X-Desk"] = deskLabel;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
   let r;
   try {
     r = await fetch(
       "/api/" + path,
       body === undefined
-        ? { headers }
+        ? { headers, signal: controller.signal }
         : {
             method: "POST",
             headers: { ...headers, "Content-Type": "application/json" },
             body: JSON.stringify(body),
+            signal: controller.signal,
           },
     );
-  } catch {
+  } catch (err) {
+    const timedOut = err?.name === "AbortError";
     throw Object.assign(
       new Error(
-        "No connection to the desk server. Check the venue Wi-Fi or mobile data and try again.",
+        timedOut
+          ? "That took too long and timed out. Check the connection and try again."
+          : navigator.onLine === false
+            ? "You appear to be offline. Reconnect to Wi-Fi or mobile data and try again."
+            : "No connection to the Fielddesk server. Check the venue Wi-Fi or mobile data and try again.",
       ),
-      { status: 0 },
+      { status: 0, timedOut },
     );
+  } finally {
+    clearTimeout(timer);
   }
   const text = await r.text().catch(() => "");
   let result = null;
@@ -240,7 +306,7 @@ async function api(path, body) {
       (r.status === 429
         ? "Too many attempts. Wait a few minutes and try again."
         : r.status === 503
-          ? "The desk service is unavailable right now. Try again in a moment."
+          ? "Fielddesk is unavailable right now. Try again in a moment."
           : r.status === 404
             ? "That record was not found. Refresh and try again."
             : "Something went wrong (error " +
@@ -312,7 +378,7 @@ async function refresh(force = false) {
   if (data.people) data.people.sort((a, b) => a.name.localeCompare(b.name));
   loadedOnce = true;
 }
-// Refresh counts in the background without wiping what the desk is doing.
+// Refresh counts in the background without wiping what the user is doing.
 function syncSummary() {
   refresh(true)
     .then(() => {
@@ -329,34 +395,53 @@ function bumpSummary(patch) {
   for (const [k, v] of Object.entries(patch))
     data.summary[k] = Math.max(0, (data.summary[k] || 0) + v);
 }
-async function enterDesk() {
+let enterTarget = "";
+async function enterApp(target = "") {
+  enterTarget = target;
   loadingScreen();
-  await loadEvents();
-  if (currentEvent) await refresh(true);
-  go(currentEvent ? "overview" : "events");
+  try {
+    await loadEvents();
+    if (currentEvent) await refresh(true);
+  } catch (e) {
+    errorScreen(e.message, "retry-enter");
+    return;
+  }
+  go(enterTarget || (currentEvent ? "overview" : "events"));
 }
+// ---------- auth screens ----------
 function loadingScreen() {
   $("#app").innerHTML =
-    '<main class="auth"><div class="mesh" aria-hidden="true"></div>' +
-    metroSvg("metro metro-auth") +
-    '<div class="glass loading-card">' +
+    '<main class="auth"><section class="auth-card loading-card">' +
     brand +
-    '<p class="muted">Opening your desk…</p>' +
+    '<h1 class="auth-title">One moment.</h1>' +
+    '<p class="lede">Opening Fielddesk…</p>' +
     skeleton(2) +
-    "</div></main>";
+    "</section></main>";
 }
-
-// ---------- auth screens ----------
+function errorScreen(message, retryAct) {
+  stopCamera();
+  $("#app").innerHTML =
+    '<main class="auth"><section class="auth-card error-card">' +
+    brand +
+    '<h1 class="auth-title">Connection problem.</h1>' +
+    '<p class="lede" role="alert">' +
+    esc(message) +
+    '</p><div class="auth-actions">' +
+    btn(icon("refresh") + "Try again", retryAct, "primary big") +
+    (role ? btn(icon("exit") + "Sign out", "logout", "ghost big") : "") +
+    "</div></section></main>";
+}
 function login() {
   stopCamera();
   $("#app").innerHTML =
-    '<main class="auth"><div class="mesh" aria-hidden="true"></div>' +
-    metroSvg("metro metro-auth") +
-    '<section class="glass auth-card">' +
+    '<main class="auth auth-login"><div class="auth-inner">' +
+    '<section class="auth-hero">' +
     brand +
-    '<p class="eyebrow">Junction 2027 · Event operations</p>' +
-    "<h1>Get on board.</h1>" +
-    '<p class="lede">Sign in with your staff code to assign ID cards, confirm entry and record pickups at your desk.</p>' +
+    '<div class="auth-scene" aria-hidden="true">' + heroScene() + "</div>" +
+    '<h1 class="auth-title">Get on <span class="accent-word">board</span><span class="accent-dot">.</span></h1>' +
+    '<p class="lede">Sign in with your staff code to check in participants and record pickups.</p>' +
+    "</section>" +
+    '<section class="auth-card signin-card">' +
     '<form id="login">' +
     '<label for="code">Staff access code</label>' +
     '<div class="code-field"><input type="password" id="code" autocomplete="current-password" required placeholder="Enter your code">' +
@@ -364,35 +449,12 @@ function login() {
     icon("eye") +
     "</button></div>" +
     '<p class="error" id="loginerror" role="alert"></p>' +
-    '<button class="primary big">Open workspace ' +
+    '<button class="primary big">Sign in ' +
     icon("arrow") +
     "</button></form>" +
-    '<p class="fineprint">Organizers and volunteers use different codes. Ask the Junction 2027 core team if you do not have one.</p>' +
-    "</section></main>";
+    '<p class="fineprint">Organizers and volunteers use different codes.</p>' +
+    "</section></div></main>";
   $("#code")?.focus();
-}
-function deskSetup() {
-  $("#app").innerHTML =
-    '<main class="auth"><div class="mesh" aria-hidden="true"></div>' +
-    metroSvg("metro metro-auth") +
-    '<section class="glass auth-card">' +
-    brand +
-    '<p class="eyebrow">One quick step</p>' +
-    "<h1>Which desk is this?</h1>" +
-    '<p class="lede">Name this desk so the audit log shows where each card was assigned or collected. You can change it later in Workspaces.</p>' +
-    '<form id="desk-setup">' +
-    '<label for="setup-desk">Desk name or number</label>' +
-    '<input id="setup-desk" maxlength="40" autocomplete="off" placeholder="e.g. Desk 2 · Main gate">' +
-    '<button class="primary big">Start this desk ' +
-    icon("arrow") +
-    "</button>" +
-    '<button type="button" class="ghost big" data-act="skip-desk">Skip — use “Main desk”</button>' +
-    "</form></section></main>";
-  $("#setup-desk")?.focus();
-}
-function setDesk(value) {
-  deskLabel = String(value || "").trim().slice(0, 40) || "Main desk";
-  store.set("fielddesk-desk", deskLabel);
 }
 
 // ---------- shell ----------
@@ -407,7 +469,7 @@ const btn = (label, act, cls = "", extra = "") =>
   label +
   "</button>";
 const pill = (s, cls = "") =>
-  '<span class="pill ' + cls + '">' + esc(s) + "</span>";
+  '<span class="pill ' + cls + '"><i class="pill-dot" aria-hidden="true"></i>' + esc(s) + "</span>";
 function head(title, detail, action = "") {
   return (
     '<div class="pagehead"><div><h1>' +
@@ -419,33 +481,104 @@ function head(title, detail, action = "") {
     "</div>"
   );
 }
+function visibleNav() {
+  return Object.entries(nav).filter(
+    ([k]) =>
+      (currentEvent || k === "events") &&
+      (role === "organizer" || (k !== "cards" && k !== "audit")),
+  );
+}
 function navButtons(cls, short = false) {
-  return Object.entries(nav)
-    .filter(
-      ([k]) =>
-        (currentEvent || k === "events") &&
-        (role === "organizer" || (k !== "cards" && k !== "audit")),
-    )
+  return visibleNav()
     .map(([k, [name, ic, shortName]]) =>
       btn(
         icon(ic) + "<span>" + (short ? shortName : name) + "</span>",
         "go-" + k,
         (view === k ? "active " : "") + cls,
-        'aria-current="' + (view === k ? "page" : "false") + '"',
+        'aria-label="' + name + '" aria-current="' + (view === k ? "page" : "false") + '"',
       ),
     )
     .join("");
+}
+// Mobile: 5 slots max so labels never truncate at 360px. Organizers get
+// Overview / Scan / People / Activity / More; Cards, Audit, Events and
+// sign-out live in the More sheet. Volunteers have 5 sections, shown direct.
+const MORE_KEYS = ["cards", "audit", "events"];
+function bottomNav() {
+  const all = visibleNav();
+  if (role !== "organizer" || all.length <= 5)
+    return all
+      .map(([k, [name, ic, shortName]]) =>
+        btn(
+          icon(ic) + "<span>" + shortName + "</span>",
+          "go-" + k,
+          "bottom-btn" + (view === k ? " active" : ""),
+          'aria-label="' + name + '" aria-current="' + (view === k ? "page" : "false") + '"',
+        ),
+      )
+      .join("");
+  const primary = all.filter(([k]) => !MORE_KEYS.includes(k));
+  const moreActive = MORE_KEYS.includes(view);
+  return (
+    primary
+      .map(([k, [name, ic, shortName]]) =>
+        btn(
+          icon(ic) + "<span>" + shortName + "</span>",
+          "go-" + k,
+          "bottom-btn" + (view === k ? " active" : ""),
+          'aria-label="' + name + '" aria-current="' + (view === k ? "page" : "false") + '"',
+        ),
+      )
+      .join("") +
+    btn(
+      icon("more") + "<span>More</span>",
+      "more",
+      "bottom-btn" + (moreActive ? " active" : ""),
+      'aria-label="More sections" aria-haspopup="dialog" aria-expanded="' + moreOpen + '"',
+    )
+  );
+}
+function moreSheet() {
+  if (!moreOpen) return "";
+  const rows = MORE_KEYS.filter((k) =>
+    visibleNav().some(([key]) => key === k),
+  )
+    .map((k) => {
+      const [name, ic] = nav[k];
+      return btn(
+        '<span class="iconbox">' + icon(ic) + "</span><span>" + name + "</span>" + icon("arrow"),
+        "go-" + k,
+        "more-row" + (view === k ? " active" : ""),
+        'aria-current="' + (view === k ? "page" : "false") + '"',
+      );
+    })
+    .join("");
+  return (
+    '<div class="sheet-backdrop" data-act="more-close"></div>' +
+    '<div class="more-sheet" role="dialog" aria-modal="true" aria-label="More sections">' +
+    '<div class="spread"><h2>More</h2>' +
+    btn(icon("x"), "more-close", "ghost icon-btn", 'aria-label="Close menu"') +
+    "</div>" +
+    rows +
+    btn(
+      '<span class="iconbox">' + icon("exit") + "</span><span>Sign out</span>",
+      "logout",
+      "more-row",
+    ) +
+    '<p class="fineprint">' +
+    esc(eventName()) +
+    " · " +
+    esc(role === "organizer" ? "Organizer" : "Volunteer") +
+    "</p></div>"
+  );
 }
 function shell(body) {
   $("#app").innerHTML =
     '<div class="frame"><aside class="sidebar">' +
     brand +
-    '<div class="side-event"><small>Event workspace</small><strong>' +
+    '<div class="side-event"><small>Event</small><strong>' +
     esc(eventName()) +
-    '</strong><span class="desk-chip">' +
-    icon("desk") +
-    esc(deskLabel || "Main desk") +
-    '</span></div><nav class="nav" aria-label="Main">' +
+    '</strong></div><nav class="nav" aria-label="Main">' +
     navButtons("") +
     "</nav><footer>" +
     '<span class="role"><i class="dot"></i>' +
@@ -453,22 +586,19 @@ function shell(body) {
     "</span>" +
     btn(icon("exit") + "Sign out", "logout", "signout") +
     '</footer></aside><main class="main"><header class="top">' +
-    '<div class="top-title"><strong>' +
+    '<div class="top-title"><strong>Fielddesk</strong><span>' +
     esc(eventName()) +
-    "</strong><span>" +
-    esc(nav[view][0]) +
-    '</span></div><div class="top-actions"><span class="desk-chip">' +
-    icon("desk") +
-    esc(deskLabel || "Main desk") +
-    '</span><span class="role"><i class="dot"></i>' +
+    '</span></div><div class="top-actions"><span class="role"><i class="dot"></i>' +
     esc(role === "organizer" ? "Organizer" : "Volunteer") +
     "</span>" +
     btn(icon("exit"), "logout", "ghost icon-btn", 'aria-label="Sign out"') +
     '</div></header><div class="wrap">' +
     body +
     '</div></main><nav class="bottomnav" aria-label="Main">' +
-    navButtons("bottom-btn", true) +
-    "</nav></div>";
+    bottomNav() +
+    "</nav>" +
+    moreSheet() +
+    "</div>";
 }
 function progressBar(value, total, cls = "") {
   const p = pct(value, total);
@@ -521,101 +651,46 @@ function activityDenominator(a) {
   return s.eligible;
 }
 
-// ---------- overview ----------
 function overview() {
   const s = summary();
-  const metrics = [
-    ["Eligible participants", s.eligible, "people", "teal"],
-    ["Cards assigned", s.assigned, "cards", "purple"],
-    ["Entered", s.entered, "flag", "orange"],
-    ["Pickups confirmed", s.pickups, "gift", "teal"],
-  ];
-  const actions = [
-    ["Assign an ID card", "Scan a fresh card and find its participant.", "scan", "qa-assign"],
-    ["Confirm a pickup", "Choose an activity and scan a card.", "gift", "qa-pickup"],
-    role === "organizer"
-      ? ["Print ID cards", "Generate a batch of printable QR cards.", "cards", "go-cards"]
-      : ["Find a participant", "Search by name, team, track or ID.", "search", "go-people"],
+  const stats = [
+    ["Eligible", s.eligible],
+    ["Cards assigned", s.assigned],
+    ["Entered", s.entered],
+    ["Pickups", s.pickups],
   ];
   return (
-    head(
-      "Event overview",
-      "Check-in and pickup activity across every desk at " + eventName() + ".",
-      btn(icon("scan") + "Open scan desk", "go-scan", "primary"),
-    ) +
-    '<section class="hero"><div class="mesh mesh-soft" aria-hidden="true"></div>' +
-    metroSvg("metro metro-hero") +
-    '<div class="hero-copy"><small>Event workspace</small><h2>' +
-    esc(eventName()) +
-    "</h2><p>" +
-    esc(deskLabel || "Main desk") +
-    " · signed in as " +
-    esc(role === "organizer" ? "organizer" : "volunteer") +
-    "</p></div>" +
+    head("Overview", eventName() + " check-in and pickups.") +
+    '<section class="summary-card" aria-label="Check-in summary">' +
+    '<div class="summary-main"><div><h2>' + esc(eventName()) + "</h2>" +
+    "<p>" + fmt(s.assigned) + " of " + fmt(s.eligible) + " eligible participants have a card.</p></div>" +
     ring(s.assigned, s.eligible, "cards assigned") +
-    "</section>" +
-    '<div class="metrics">' +
-    metrics
+    "</div>" +
+    '<div class="stat-grid">' +
+    stats
       .map(
-        ([label, n, ic, tone]) =>
-          '<div class="metric tone-' +
-          tone +
-          '"><div class="spread"><span>' +
-          label +
-          '</span><span class="iconbox">' +
-          icon(ic) +
-          "</span></div><strong>" +
-          fmt(n) +
-          "</strong>" +
-          (label === "Eligible participants" && s.total
-            ? "<p>of " + fmt(s.total) + " registered</p>"
-            : "") +
-          "</div>",
+        ([label, n]) =>
+          '<div class="stat"><strong>' + fmt(n) + "</strong><span>" + label + "</span></div>",
       )
       .join("") +
-    "</div>" +
-    '<section class="panel progress-panel"><h2>Check-in progress</h2>' +
-    '<div class="progress-row"><div class="spread"><span>Cards assigned</span><strong>' +
-    fmt(s.assigned) +
-    " / " +
-    fmt(s.eligible) +
-    " eligible</strong></div>" +
-    progressBar(s.assigned, s.eligible, "bar-purple") +
-    '</div><div class="progress-row"><div class="spread"><span>Entered the venue</span><strong>' +
-    fmt(s.entered) +
-    " / " +
-    fmt(s.eligible) +
-    " eligible</strong></div>" +
-    progressBar(s.entered, s.eligible, "bar-orange") +
     "</div>" +
     (s.eligible === 0
       ? '<p class="hint">' +
         (role === "organizer"
-          ? "No eligible participants yet. Import the registration CSV from Participants to get started."
+          ? "No eligible participants yet. Import the registration CSV from Participants."
           : "No eligible participants yet. An organizer needs to import the roster first.") +
         "</p>"
       : "") +
     "</section>" +
-    "<h2 class=\"section-title\">Desk actions</h2>" +
-    '<div class="actions">' +
-    actions
-      .map(
-        ([name, desc, ic, act]) =>
-          '<button type="button" class="action" data-act="' +
-          act +
-          '"><span class="iconbox">' +
-          icon(ic) +
-          '</span><span class="action-title">' +
-          name +
-          icon("arrow") +
-          "</span><p>" +
-          desc +
-          "</p></button>",
-      )
-      .join("") +
+    '<div class="quick-actions">' +
+    btn(icon("scan") + "Assign a card", "qa-assign", "primary big") +
+    btn(icon("gift") + "Record a pickup", "qa-pickup", "big") +
+    (role === "organizer"
+      ? btn(icon("cards") + "Print ID cards", "go-cards", "big")
+      : btn(icon("search") + "Find a participant", "go-people", "big")) +
     "</div>" +
-    '<section class="panel"><div class="spread"><h2>Pickup activities</h2>' +
-    btn("View activities", "go-stations", "ghost") +
+    '<section class="panel"><div class="spread"><h2>Activities</h2>' +
+    btn("View all", "go-stations", "ghost") +
     "</div>" +
     activityBars(4) +
     "</section>"
@@ -624,7 +699,7 @@ function overview() {
 function activityBars(limit = Infinity) {
   if (!data.activities.length)
     return emptyState(
-      "No pickup activities yet",
+      "No activities yet",
       role === "organizer"
         ? "Create one for lunch, swag or kits from the Activities view."
         : "An organizer will add activities here when pickups open.",
@@ -639,16 +714,13 @@ function activityBars(limit = Infinity) {
       return (
         '<div class="activity-row"><div class="spread"><div><strong>' +
         esc(a.name) +
-        "</strong> " +
-        (isOpen(a) ? pill("Open", "ok") : pill("Closed", "warn")) +
-        "<p>" +
+        "</strong><p>" +
         fmt(a.count || 0) +
         " collected" +
         (denom ? " of " + fmt(denom) : "") +
-        " · " +
-        esc(eligibilityLabel(a)) +
+        (isOpen(a) ? "" : " · Closed") +
         "</p></div>" +
-        btn("Open station", "station-" + a.id, isOpen(a) ? "" : "ghost") +
+        btn(isOpen(a) ? "Record pickups" : "Closed", "station-" + a.id, isOpen(a) ? "" : "ghost") +
         "</div>" +
         progressBar(a.count || 0, denom, "bar-teal") +
         "</div>"
@@ -657,16 +729,21 @@ function activityBars(limit = Infinity) {
     .join("");
 }
 
-// ---------- scan desk ----------
+// ---------- scanner ----------
+function avatar(p) {
+  const name = String(p?.name || "?").trim();
+  const initials = name.split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase() || "?";
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 997;
+  return '<span class="avatar av-' + (h % 4) + '" aria-hidden="true">' + esc(initials) + "</span>";
+}
 function personLine(p) {
-  const bits = [p.team, p.track, p.regId ? "ID " + p.regId : "", p.email].filter(
-    Boolean,
-  );
+  const bits = [p.team, p.track, p.regId ? "ID " + p.regId : "", p.email].filter(Boolean);
   return (
-    "<strong>" +
-    esc(p.name) +
-    "</strong>" +
-    (bits.length ? "<p>" + esc(bits.join(" · ")) + "</p>" : "")
+    '<span class="person-main">' + avatar(p) +
+    '<span class="person-text"><strong>' + esc(p.name) + "</strong>" +
+    (bits.length ? "<p>" + esc(bits.join(" · ")) + "</p>" : "") +
+    "</span></span>"
   );
 }
 function statusOf(p) {
@@ -705,56 +782,53 @@ function activityOptions() {
 function scanner() {
   const a = data.activities.find((x) => x.id === activity);
   return (
-    '<div class="scan-head"><div><p class="eyebrow">' +
-    esc(eventName()) +
-    " · " +
-    esc(deskLabel || "Main desk") +
-    "</p><h1>Scan desk</h1><p>Scan the printed QR, or type the eight-character card ID.</p></div></div>" +
+    head("Scanner", eventName() + " · Scan the QR or type the card ID.") +
     '<div class="scanbox">' +
-    '<div class="segmented" role="group" aria-label="Scan mode">' +
+    '<div class="segmented" role="group" aria-label="Scanner mode">' +
     btn(
-      icon("cards") + "Assign cards",
+      icon("cards") + "Assign",
       "mode-assign",
       mode === "assign" ? "active" : "",
-      'aria-pressed="' + (mode === "assign") + '"',
+      'aria-label="Assign cards" aria-pressed="' + (mode === "assign") + '"',
     ) +
     btn(
-      icon("gift") + "Record pickups",
+      icon("gift") + "Pickup",
       "mode-pickup",
       mode === "pickup" ? "active" : "",
-      'aria-pressed="' + (mode === "pickup") + '"',
+      'aria-label="Record pickups" aria-pressed="' + (mode === "pickup") + '"',
     ) +
     "</div>" +
     (mode === "pickup"
       ? '<section class="panel compact">' +
         activityOptions() +
-        (a
-          ? '<p class="hint">' +
-            esc(eligibilityLabel(a)) +
-            (isOpen(a)
-              ? ""
-              : " · This activity is closed; pickups are paused.") +
-            "</p>"
-          : "") +
+        (a && !isOpen(a)
+          ? '<p class="hint">This activity is closed; pickups are paused.</p>'
+          : a
+            ? '<p class="hint">' + esc(eligibilityLabel(a)) + "</p>"
+            : "") +
         "</section>"
       : "") +
     (mode === "assign" && team ? teamBanner() : "") +
     '<form id="lookup" class="panel scanner-panel">' +
+    '<div class="gate-visual">' +
+    gateArt() +
+    '<div class="scan-line" aria-hidden="true"></div>' +
     '<div class="camera-stage" id="camera" hidden>' +
     '<video id="cam-video" autoplay playsinline muted aria-label="Camera preview"></video>' +
     '<div class="corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>' +
+    '<div class="scan-line" aria-hidden="true"></div>' +
     '<p class="camera-hint">Point the camera at the card QR</p>' +
     btn("Stop camera", "stop", "camera-stop") +
-    "</div>" +
+    "</div></div>" +
+    '<div class="gate-controls">' +
     '<div class="spread"><h2>Read a card</h2>' +
-    btn(icon("scan") + "Start camera", "camera", "primary") +
+    btn(icon("scan") + "Start camera", "camera", "accent") +
     "</div>" +
     '<label for="manual">Card ID</label>' +
     '<div class="row"><input id="manual" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX XXXX" class="card-input">' +
-    '<button class="dark big">Find card</button></div>' +
-    '<p class="hint">Tip: the ID is printed under the QR on every ' +
-    esc(eventName()) +
-    " card.</p></form>" +
+    '<button class="primary big">Find card</button></div>' +
+    '<p class="hint">The ID is printed under the QR on every card.</p>' +
+    "</div></form>" +
     scanResult() +
     "</div>"
   );
@@ -815,7 +889,7 @@ function stateBanner(kind, ic, title, detail) {
     '<div class="state state-' +
     kind +
     '" role="status">' +
-    icon(ic, "icon state-icon") +
+    '<span class="state-signal">' + icon(ic, "icon state-icon") + "</span>" +
     "<div><strong>" +
     esc(title) +
     "</strong>" +
@@ -872,7 +946,8 @@ function scanResult() {
   let html = '<section class="panel result" aria-live="polite">';
   if (success && success.cardId === card.card.id)
     html +=
-      '<div class="success" role="status"><svg class="success-check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l8 8 15-16"/></svg><div><strong>' +
+      '<div class="success" role="status">' +
+      '<svg class="success-check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l8 8 15-16"/></svg><div><strong>' +
       esc(success.title) +
       "</strong><p>" +
       esc(success.detail) +
@@ -923,7 +998,9 @@ function scanResult() {
           "Registration ineligible",
           "This participant is not eligible for " + eventName() + " pickups.",
         );
-      else if (card.pickup)
+      else if (card.pickup && success && success.cardId === card.card.id) {
+        // Success banner above already says it; do not repeat.
+      } else if (card.pickup)
         html += stateBanner(
           "info",
           "check",
@@ -997,7 +1074,6 @@ function scanResult() {
     html +=
       '<div class="person-card selected">' +
       personLine(candidate) +
-      (candidate.track ? pill(candidate.track, "info") : "") +
       "</div>" +
       '<label class="check-row"><input id="entered" type="checkbox" checked> Mark as entered at ' +
       esc(eventName()) +
@@ -1019,7 +1095,7 @@ function scanResult() {
         "Search unassigned participants by name, team, track, email or participant ID.",
       ) +
       '<label for="find">Find participant</label>' +
-      '<div class="code-field">' +
+      '<div class="code-field search-pill">' +
       icon("search", "icon field-icon") +
       '<input id="find" autocomplete="off" placeholder="Name, team, track or ID" value="' +
       esc(candQuery) +
@@ -1030,7 +1106,7 @@ function scanResult() {
   }
   html +=
     '<div class="row result-foot">' +
-    btn(icon("scan") + "Scan next card", "scan-next", "ghost") +
+    btn(icon("scan") + "Scan next card", "scan-next", "primary big scan-next") +
     "</div>" +
     recoveryPanel() +
     "</section>";
@@ -1053,7 +1129,6 @@ function candidateList() {
         '" class="cardsel"><span>' +
         personLine(p) +
         "</span><span class=\"cardsel-side\">" +
-        (p.track ? pill(p.track, "info") : "") +
         icon("arrow") +
         "</span></button>",
     )
@@ -1166,6 +1241,7 @@ async function camera() {
       const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const qr = window.jsQR(pixels.data, pixels.width, pixels.height);
       if (qr) {
+        usedCamera = true;
         stopCamera();
         const raw = String(qr.data || "").trim();
         const match = raw.match(/[A-Za-z0-9]{4}[- ]?[A-Za-z0-9]{4}/);
@@ -1193,7 +1269,7 @@ function importForm() {
     return (
       '<section class="panel"><h2>' +
       icon("upload") +
-      ' Import participants</h2><p>Upload the registration CSV. You will review column mapping and a change preview before anything is saved.</p>' +
+      ' Import participants</h2><p>Upload the registration CSV. You will review the preview before anything is saved.</p>' +
       '<label class="file-drop">Registration CSV<input id="file" type="file" accept=".csv,text/csv"></label></section>'
     );
   const selectors = MAP_KEYS.map(([k, label]) => {
@@ -1343,16 +1419,12 @@ function matchesPerson(p, q) {
 function personRow(p, editable) {
   const [label, tone] = statusOf(p);
   return (
-    '<div class="item person-item"><div class="person-main">' +
+    '<div class="item person-item">' +
     personLine(p) +
-    '<div class="pill-row">' +
+    '<div class="person-side">' +
     pill(label, tone) +
-    (p.track ? pill(p.track, "info") : "") +
-    (p.role ? pill(p.role) : "") +
-    (p.card ? pill("Card " + p.card) : "") +
-    "</div></div>" +
     (editable ? btn(icon("edit") + "Edit", "edit-" + p.id, "ghost") : "") +
-    "</div>"
+    "</div></div>"
   );
 }
 function rosterList() {
@@ -1436,14 +1508,16 @@ function peopleView() {
     return (
       head(
         "Participants",
-        "Search the " + eventName() + " roster. Emails are masked for volunteers.",
+        "Search the roster. Emails are masked for volunteers.",
       ) +
       '<section class="panel"><label for="vol-search">Search participants</label>' +
-      '<div class="code-field">' +
+      '<div class="search-row"><div class="code-field search-pill">' +
       icon("search", "icon field-icon") +
       '<input id="vol-search" autocomplete="off" placeholder="Name, team, track or participant ID" value="' +
       esc(volQuery) +
-      '"></div><div id="roster" aria-live="polite">' +
+      '"></div>' +
+      btn(icon("x"), "clear-vol-search", "square-btn", 'aria-label="Clear search"') +
+      '</div><div id="roster" aria-live="polite">' +
       volList() +
       "</div></section>"
     );
@@ -1457,10 +1531,60 @@ function peopleView() {
     ineligible: all.filter((p) => !p.approved).length,
   };
   const editing = all.find((p) => p.id === editingId);
+  const roster =
+    '<section class="panel"><label for="search">Search the roster</label>' +
+    '<div class="search-row"><div class="code-field search-pill">' +
+    icon("search", "icon field-icon") +
+    '<input id="search" autocomplete="off" placeholder="Name, email, team, track or ID" value="' +
+    esc(query) +
+    '"></div>' +
+    btn(icon("sliders"), "toggle-filters", "square-btn", 'aria-label="Toggle filters" aria-expanded="' + showFilters + '"') +
+    "</div>" +
+    (showFilters ? '<div class="chips" role="group" aria-label="Filter participants">' : '<div class="chips" hidden>') +
+    Object.entries(counts)
+      .map(([k, n]) =>
+        btn(
+          k[0].toUpperCase() + k.slice(1) + " · " + fmt(n),
+          "filter-" + k,
+          "chip" + (peopleFilter === k ? " active" : ""),
+          'aria-pressed="' + (peopleFilter === k) + '"',
+        ),
+      )
+      .join("") +
+    '</div><div id="roster">' +
+    rosterList() +
+    "</div></section>";
+  const editForm =
+    (editing
+      ? '<form class="panel edit-panel" id="edit-person"><h2>Edit participant</h2>' +
+        personFormFields("ep", editing) +
+        '<div class="row"><button class="primary big">' +
+        icon("check") +
+        "Save changes</button>" +
+        btn("Cancel", "cancel-edit", "ghost") +
+        "</div></form>"
+      : "");
+  const walkin =
+    '<section class="panel"><div class="spread"><h2>Walk-in participant</h2>' +
+    btn(
+      showWalkin ? "Close" : icon("plus") + "Add walk-in",
+      "toggle-walkin",
+      showWalkin ? "ghost" : "",
+    ) +
+    "</div>" +
+    (showWalkin
+      ? '<form id="walkin"><p>For someone registering on the spot. Email and participant ID are optional.</p>' +
+        personFormFields("wi") +
+        '<div class="row"><button class="primary big">' +
+        icon("plus") +
+        "Add participant</button></div></form>"
+      : "<p>Add someone who is not on the imported roster.</p>") +
+    "</section>";
+  const imp = importForm();
   return (
     head(
       "Participants",
-      "Search the roster, check assignments, add walk-ins and import registrations.",
+      "Search, import and add walk-ins.",
       '<a class="btn primary" href="/api/export.csv?event=' +
         encodeURIComponent(currentEvent) +
         '">' +
@@ -1482,51 +1606,10 @@ function peopleView() {
         skippedTable(importResult.skippedRows || []) +
         "</section>"
       : "") +
-    importForm() +
-    '<section class="panel"><div class="spread"><h2>Walk-in participant</h2>' +
-    btn(
-      showWalkin ? "Close" : icon("plus") + "Add walk-in",
-      "toggle-walkin",
-      showWalkin ? "ghost" : "",
-    ) +
-    "</div>" +
-    (showWalkin
-      ? '<form id="walkin"><p>For someone registering at the desk. Email and participant ID are optional.</p>' +
-        personFormFields("wi") +
-        '<div class="row"><button class="primary big">' +
-        icon("plus") +
-        "Add participant</button></div></form>"
-      : "<p>Add someone who is not on the imported roster.</p>") +
-    "</section>" +
-    (editing
-      ? '<form class="panel edit-panel" id="edit-person"><h2>Edit participant</h2>' +
-        personFormFields("ep", editing) +
-        '<div class="row"><button class="primary big">' +
-        icon("check") +
-        "Save changes</button>" +
-        btn("Cancel", "cancel-edit", "ghost") +
-        "</div></form>"
-      : "") +
-    '<section class="panel"><label for="search">Search the roster</label>' +
-    '<div class="code-field">' +
-    icon("search", "icon field-icon") +
-    '<input id="search" autocomplete="off" placeholder="Name, email, team, track or ID" value="' +
-    esc(query) +
-    '"></div>' +
-    '<div class="chips" role="group" aria-label="Filter participants">' +
-    Object.entries(counts)
-      .map(([k, n]) =>
-        btn(
-          k[0].toUpperCase() + k.slice(1) + " · " + fmt(n),
-          "filter-" + k,
-          "chip" + (peopleFilter === k ? " active" : ""),
-          'aria-pressed="' + (peopleFilter === k) + '"',
-        ),
-      )
-      .join("") +
-    '</div><div id="roster">' +
-    rosterList() +
-    "</div></section>"
+    roster +
+    editForm +
+    walkin +
+    imp
   );
 }
 function volList() {
@@ -1574,25 +1657,36 @@ function cardsView() {
     detail +
     "</span></label>";
   const badgeArt =
-    '<svg viewBox="0 0 90 64" class="format-art" aria-hidden="true"><rect x="6" y="6" width="78" height="52" rx="7" class="art-card"/><path class="line line-purple" d="M12 46 C30 46 36 22 54 22 S 76 36 80 34"/><rect x="58" y="12" width="18" height="18" rx="3" class="art-qr"/><path d="M62 16h4v4h-4zm7 0h4v4h-4zm-7 7h4v4h-4zm8 2 3-3" class="art-qr-lines"/></svg>';
+    '<svg viewBox="0 0 132 86" class="format-art" aria-hidden="true">' +
+    '<defs><pattern id="badgeGrid" width="11" height="11" patternUnits="userSpaceOnUse"><path d="M11 0H0V11" fill="none" stroke="#00bcb7" stroke-width="1" opacity=".22"/></pattern></defs>' +
+    '<rect x="52" y="1" width="28" height="8" rx="2" fill="#3d5a66"/>' +
+    '<rect x="8" y="10" width="116" height="68" rx="6" fill="#0e242e" stroke="#00bcb7" stroke-opacity=".55" stroke-width="1.6"/>' +
+    '<rect x="8" y="10" width="116" height="68" rx="6" fill="url(#badgeGrid)"/>' +
+    '<path d="M8 16 a6 6 0 0 1 6 -6 h104 a6 6 0 0 1 6 6 v8 H8z" fill="#00a8a3"/>' +
+    '<circle cx="22" cy="17" r="4" fill="#ff7d0b"/><rect x="31" y="14" width="38" height="6" rx="2" fill="#08131a"/>' +
+    '<text class="svg-mono svg-mono-dark" x="116" y="20" text-anchor="end" fill="#08131a">J2027</text>' +
+    '<circle cx="32" cy="48" r="13" fill="none" stroke="#5fe3dd" stroke-width="1.6" stroke-dasharray="4 4"/>' +
+    '<circle cx="32" cy="44" r="5" fill="#5fe3dd"/><path d="M21 59 a11 8 0 0 1 22 0z" fill="#5fe3dd"/>' +
+    '<rect x="54" y="38" width="36" height="7" rx="2" fill="#e8f1f3"/><rect x="54" y="50" width="25" height="5" rx="2" fill="#7e97a1"/>' +
+    '<rect x="98" y="36" width="19" height="19" rx="2" class="art-qr"/><path d="M102 40h4v4h-4zm8 0h4v4h-4zm-8 8h4v4h-4zm9 2 3-3" class="art-qr-lines"/>' +
+    '<path d="M14 72 H118" stroke="#ff7d0b" stroke-width="2.6" stroke-dasharray="2 7" stroke-linecap="round"/>' +
+    '<circle cx="34" cy="72" r="3.4" fill="#0b151c" stroke="#ff7d0b" stroke-width="2.2"/><circle cx="98" cy="72" r="3.4" fill="#0b151c" stroke="#ff7d0b" stroke-width="2.2"/></svg>';
   const qrArt =
-    '<svg viewBox="0 0 90 64" class="format-art" aria-hidden="true">' +
-    [8, 36, 64]
+    '<svg viewBox="0 0 132 86" class="format-art" aria-hidden="true">' +
+    [10, 50, 90]
       .map(
         (x) =>
-          '<rect x="' + x + '" y="10" width="20" height="20" rx="3" class="art-qr"/><path d="M' +
-          (x + 4) + ' 14h4v4h-4zm8 0h4v4h-4zm-8 8h4v4h-4z" class="art-qr-lines"/><rect x="' +
-          x + '" y="38" width="20" height="20" rx="3" class="art-qr"/><path d="M' +
-          (x + 4) + ' 42h4v4h-4zm8 8h4v4h-4z" class="art-qr-lines"/>',
+          '<rect x="' + x + '" y="12" width="32" height="32" rx="3" class="art-qr"/><path d="M' +
+          (x + 6) + ' 18h7v7h-7zm13 0h7v7h-7zm-13 13h7v7h-7zm14 2 5-5" class="art-qr-lines"/>' +
+          '<rect x="' + x + '" y="50" width="32" height="6" rx="2" fill="#3d5a66"/>' +
+          '<rect x="' + (x + 6) + '" y="60" width="20" height="4" rx="2" fill="#7e97a1"/>',
       )
       .join("") +
-    "</svg>";
+    '<path d="M6 80 H126" stroke="#ff7d0b" stroke-width="2.4" stroke-dasharray="2 7" stroke-linecap="round"/></svg>';
   return (
     head(
       "ID cards",
-      "Print a batch now, then assign each card when its participant arrives at " +
-        eventName() +
-        ".",
+      "Print a batch now, assign cards at check-in.",
     ) +
     '<form class="panel" id="batch"><h2>Generate a batch</h2>' +
     '<div class="format-grid" role="radiogroup" aria-label="Print format">' +
@@ -1621,12 +1715,10 @@ function batchCard(b) {
   const voided = b.voidCount ?? 0;
   const downloaded = downloadedBatches.has(b.id);
   return (
-    '<article class="batch-card"><div class="spread"><strong>' +
+    '<article class="batch-card"><div class="spread"><span class="card-head"><span class="iconbox">' + icon("cards") + '</span><strong>' +
     fmt(b.count) +
     (format === "qr" ? " QR codes" : " badges") +
-    "</strong>" +
-    pill(format === "qr" ? "QR only" : "Badge", "info") +
-    "</div><p>" +
+    "</strong></span></div><p>" +
     esc(date(b.created)) +
     ' · batch <span class="mono">' +
     esc(String(b.id).slice(0, 8)) +
@@ -1689,12 +1781,8 @@ function eligibilityFields(prefix, a = {}) {
   );
 }
 function stationsView() {
-  return (
-    head(
-      "Activities",
-      "Track each meal, swag item or kit pickup separately, with its own eligibility.",
-    ) +
-    (role === "organizer"
+  const create =
+    role === "organizer"
       ? '<form id="activity" class="panel"><h2>' +
         icon("plus") +
         ' Create an activity</h2><label for="activityname">Activity name</label>' +
@@ -1702,18 +1790,19 @@ function stationsView() {
         '<div class="form-grid">' +
         eligibilityFields("new-act") +
         '</div><button class="primary big">Create activity</button></form>'
-      : "") +
-    '<section class="panel"><h2>Pickup stations</h2>' +
+      : "";
+  const list =
+    '<section class="panel"><h2>All activities</h2>' +
     (data.activities.length
       ? '<div class="activity-grid">' + data.activities.map(activityCard).join("") + "</div>"
       : emptyState(
           "No pickup activities yet",
           role === "organizer"
             ? "Create the first activity above — lunch, swag, kits, anything collected by card scan."
-            : "An organizer will add activities here when pickups open.",
+            : "Create the first activity below — lunch, swag, kits, anything collected by card scan.",
         )) +
-    "</section>"
-  );
+    "</section>";
+  return head("Activities", "Meals, swag and kits, tracked separately.") + list + create;
 }
 function activityCard(a) {
   const denom = activityDenominator(a);
@@ -1754,9 +1843,9 @@ function activityCard(a) {
     }
   }
   return (
-    '<article class="activity-card"><div class="spread"><h3>' +
+    '<article class="activity-card"><div class="spread"><span class="card-head"><span class="iconbox">' + icon("gift") + '</span><h3>' +
     esc(a.name) +
-    "</h3>" +
+    "</h3></span>" +
     (isOpen(a) ? pill("Open", "ok") : pill("Closed", "warn")) +
     "</div><p>" +
     esc(eligibilityLabel(a)) +
@@ -1767,7 +1856,7 @@ function activityCard(a) {
     progressBar(a.count || 0, denom, "bar-teal") +
     "</div>" +
     btn(
-      icon("scan") + (isOpen(a) ? "Open station" : "Station closed"),
+      icon("scan") + (isOpen(a) ? "Record pickups" : "Activity closed"),
       "station-" + a.id,
       isOpen(a) ? "primary" : "ghost",
       isOpen(a) ? "" : 'aria-disabled="true"',
@@ -1800,7 +1889,7 @@ function auditView() {
   return (
     head(
       "Audit log",
-      "Every assign, pickup, undo and change at " + eventName() + ", newest first.",
+      "Recent activity, newest first.",
       btn(icon("refresh") + "Refresh", "audit-refresh", ""),
     ) +
     '<section class="panel"><label for="audit-type">Filter by type</label>' +
@@ -1823,34 +1912,18 @@ function auditList() {
       "Nothing here yet",
       auditType
         ? "No “" + (AUDIT_LABELS[auditType] || auditType) + "” entries yet."
-        : "Desk activity will appear here as cards are assigned and pickups recorded.",
+        : "Activity will appear here as cards are assigned and pickups recorded.",
     );
   return auditEntries
     .map((e) => {
-      const tone = e.type.startsWith("undo") || e.type === "void" || e.type.endsWith("delete")
-        ? "bad"
-        : e.type === "assign" || e.type === "pickup" || e.type === "entry"
-          ? "ok"
-          : "info";
       return (
-        '<div class="item audit-item"><div><div class="pill-row">' +
-        pill(AUDIT_LABELS[e.type] || e.type, tone) +
-        (e.role ? pill(e.role) : "") +
-        (e.desk ? pill(e.desk) : "") +
-        "</div>" +
-        (e.detail ? "<p class=\"audit-detail\">" + esc(e.detail) + "</p>" : "") +
-        ((e.personName || e.activityName || e.card)
-          ? "<p>" +
-            esc(
-              [e.personName, e.activityName, e.card ? "Card " + e.card : ""]
-                .filter(Boolean)
-                .join(" · "),
-            ) +
-            "</p>"
-          : "") +
-        '</div><time class="audit-time">' +
-        esc(date(e.time)) +
-        "</time></div>"
+        '<div class="item audit-item"><div><strong>' +
+        esc(AUDIT_LABELS[e.type] || e.type) +
+        "</strong>" +
+        (e.detail ? '<p class="audit-detail">' + esc(e.detail) + "</p>" : "") +
+        "<p>" +
+        esc([e.role, date(e.time)].filter(Boolean).join(" · ")) +
+        "</p></div></div>"
       );
     })
     .join("");
@@ -1878,20 +1951,13 @@ async function loadAudit() {
 // ---------- workspaces ----------
 function eventPage() {
   const target = events.find((e) => e.id === deleting);
-  return (
-    head("Workspaces", "Choose the event for this desk, and name the desk itself.") +
-    '<section class="panel"><h2>' +
-    icon("desk") +
-    ' This desk</h2><p>Shown in the top bar and stamped on every audit entry from this device. It is cleared when you sign out.</p>' +
-    '<form id="desk-form"><label for="desk-input">Desk name or number</label>' +
-    '<div class="row"><input id="desk-input" maxlength="40" autocomplete="off" value="' +
-    esc(deskLabel || "Main desk") +
-    '"><button class="primary">Save desk name</button></div></form></section>' +
-    (role === "organizer"
+  const create =
+    role === "organizer"
       ? '<form id="new-event" class="panel"><h2>Create a workspace</h2><label>Event name<input id="event-name" maxlength="80" required placeholder="e.g. Junction 2027 — Grand Finale"></label><button class="primary">' +
         icon("plus") +
         "Create workspace</button></form>"
-      : "") +
+      : "";
+  const list =
     '<section class="panel"><h2>Event workspaces</h2>' +
     (events.length
       ? events
@@ -1903,10 +1969,9 @@ function eventPage() {
               (e.state === "deleting"
                 ? "Deletion pending — retry to finish removing it."
                 : e.id === currentEvent
-                  ? "Selected on this desk"
+                  ? "Currently selected"
                   : "Not selected") +
               '</p></div><div class="row">' +
-              (e.id === currentEvent ? pill("Current", "ok") : "") +
               (e.state === "open" && e.id !== currentEvent
                 ? btn("Open", "open-event-" + e.id, "primary")
                 : "") +
@@ -1935,8 +2000,8 @@ function eventPage() {
         "Permanently delete workspace</button>" +
         btn("Cancel", "cancel-delete", "ghost") +
         "</div></form>"
-      : "")
-  );
+      : "");
+  return head("Events", "Choose the event you are working on.") + list + create;
 }
 
 // ---------- render / navigation ----------
@@ -2076,23 +2141,12 @@ document.addEventListener("submit", async (e) => {
     if (f.id === "login") {
       const s = await api("login", { code: $("#code").value });
       role = s.role;
-      if (!deskLabel) deskSetup();
-      else await enterDesk();
-    }
-    if (f.id === "desk-setup") {
-      setDesk($("#setup-desk").value);
-      await enterDesk();
-      notify("This desk is “" + deskLabel + "”.");
-    }
-    if (f.id === "desk-form") {
-      setDesk($("#desk-input").value);
-      render();
-      notify("Desk name saved: “" + deskLabel + "”.");
+      await enterApp();
     }
     if (f.id === "new-event") {
       const ev = await api("events", { name: $("#event-name").value });
       selectEvent(ev.id);
-      await enterDesk();
+      await enterApp();
       notify("Workspace “" + displayName(ev.name) + "” created.");
     }
     if (f.id === "remove-event") {
@@ -2120,7 +2174,7 @@ document.addEventListener("submit", async (e) => {
       go("events");
       notify("Workspace deleted.");
     }
-    if (f.id === "lookup") await lookup($("#manual").value);
+    if (f.id === "lookup") { usedCamera = false; await lookup($("#manual").value); }
     if (f.id === "batch") {
       const n = Number($("#quantity").value);
       printFormat =
@@ -2184,7 +2238,7 @@ document.addEventListener("submit", async (e) => {
       notify(
         person.name +
           " added" +
-          (person.approved ? ". Assign them a card at the scan desk." : " as ineligible."),
+          (person.approved ? ". Assign them a card in the scanner." : " as ineligible."),
       );
       syncSummary();
     }
@@ -2251,20 +2305,37 @@ document.addEventListener("click", async (e) => {
       b.setAttribute("aria-label", show ? "Hide access code" : "Show access code");
       b.setAttribute("aria-pressed", String(show));
       input.focus();
-    } else if (act === "skip-desk") {
-      setDesk("Main desk");
-      await enterDesk();
+    } else if (act === "more") {
+      moreOpen = true;
+      render();
+      $(".more-sheet .more-row")?.focus();
+    } else if (act === "more-close") {
+      moreOpen = false;
+      render();
+    } else if (act === "toggle-filters") {
+      showFilters = !showFilters;
+      render();
+      $("#search")?.focus();
+    } else if (act === "clear-vol-search") {
+      volQuery = "";
+      volResults = null;
+      render();
+      loadVolSearch();
+      $("#vol-search")?.focus();
+    } else if (act === "retry-enter") {
+      await enterApp(enterTarget);
+    } else if (act === "retry-boot") {
+      await boot();
     } else if (act === "logout") {
       try {
         await api("logout", {});
       } catch {}
-      store.remove("fielddesk-desk");
-      deskLabel = "";
+      store.remove("fielddesk-desk"); // legacy key cleanup
       location.reload();
       return;
     } else if (act.startsWith("open-event-")) {
       selectEvent(act.slice(11));
-      await enterDesk();
+      await enterApp();
     } else if (act.startsWith("delete-event-")) {
       deleting = act.slice(13);
       deleteError = "";
@@ -2276,8 +2347,15 @@ document.addEventListener("click", async (e) => {
       render();
     } else if (act.startsWith("go-")) {
       const k = act.slice(3);
+      moreOpen = false;
       if (k === "events") {
-        await loadEvents();
+        try {
+          await loadEvents();
+        } catch (err) {
+          errorScreen(err.message, "retry-enter");
+          enterTarget = "events";
+          return;
+        }
         deleting = "";
         deleteError = "";
       }
@@ -2302,7 +2380,14 @@ document.addEventListener("click", async (e) => {
       confirmRecovery = "";
       success = null;
       render();
-      $("#manual")?.focus();
+      if (usedCamera) {
+        try {
+          await camera();
+        } catch (err) {
+          notify(err.message);
+          $("#manual")?.focus();
+        }
+      } else $("#manual")?.focus();
     } else if (act === "clear-team") {
       team = "";
       teamInfo = null;
@@ -2351,7 +2436,6 @@ document.addEventListener("click", async (e) => {
           (team ? "Next: assign the rest of " + team + ", or scan any fresh card." : "Scan the next card when ready."),
       };
       render();
-      notify("Card assigned to " + person.name + ".");
       syncSummary();
     } else if (act === "confirm-entry") {
       const ticket = ++scanVersion;
@@ -2368,7 +2452,6 @@ document.addEventListener("click", async (e) => {
         detail: "Entry confirmed · " + date(result.entered) + ".",
       };
       render();
-      notify("Entry confirmed for " + scanned.person.name + ".");
       syncSummary();
     } else if (act === "confirm-pickup") {
       const ticket = ++scanVersion;
@@ -2388,10 +2471,9 @@ document.addEventListener("click", async (e) => {
           : (a?.name || "Pickup") + " confirmed for " + scanned.person.name,
         detail: result.already
           ? "This pickup was recorded earlier · " + date(result.time) + "."
-          : "Collected at " + (deskLabel || "Main desk") + " · " + date(result.time) + ".",
+          : "Collected · " + date(result.time) + ".",
       };
       render();
-      notify(success.title + ".");
       syncSummary();
     } else if (act === "recover-cancel") {
       confirmRecovery = "";
@@ -2429,10 +2511,9 @@ document.addEventListener("click", async (e) => {
         allowNoActivity: true,
         success: {
           title: titles[kind],
-          detail: "The change is recorded in the audit log under " + (deskLabel || "Main desk") + ".",
+          detail: "The change is recorded in the audit log.",
         },
       });
-      notify(titles[kind] + ".");
       syncSummary();
     } else if (act.startsWith("recover-")) {
       confirmRecovery = act.slice(8);
@@ -2529,18 +2610,32 @@ document.addEventListener("click", async (e) => {
     b.disabled = false;
   }
 });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && moreOpen) {
+    moreOpen = false;
+    render();
+  }
+});
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) stopCamera();
 });
 
 // ---------- init ----------
-try {
-  role = (await api("session")).role;
-  if (role) {
-    if (!deskLabel) deskSetup();
-    else await enterDesk();
-  } else login();
-} catch (e) {
-  login();
-  notify(e.message);
+async function boot() {
+  loadingScreen();
+  try {
+    role = (await api("session")).role;
+  } catch (e) {
+    if (e.status === 0) {
+      errorScreen(e.message, "retry-boot");
+      return;
+    }
+    role = null;
+    login();
+    notify(e.message);
+    return;
+  }
+  if (role) await enterApp();
+  else login();
 }
+await boot();

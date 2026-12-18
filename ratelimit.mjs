@@ -1,5 +1,5 @@
 // Sliding-window rate limiter keyed by client IP. In-memory per process,
-// which is the right granularity for the single-instance desk deployment
+// which is the right granularity for the single-instance deployment
 // (and each serverless instance still bounds abuse from one source).
 // A limit of 0 disables limiting.
 export function envLimit(name, fallback) {

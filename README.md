@@ -1,6 +1,6 @@
 # Junction 2027 Fielddesk
 
-Fielddesk is the staff tool for running Junction 2027 on the ground. Organizers import the participant roster, print batches of QR ID cards, and set up collection activities such as lunch or kit pickup. At the desks, staff scan a participant's card to link it to their registration, record venue entry, and record each pickup, so nobody collects twice and ineligible registrations are turned away with a clear reason.
+Fielddesk is the staff tool for running Junction 2027 on the ground. Organizers import the participant roster, print batches of QR ID cards, and set up collection activities such as lunch or kit pickup. At check-in and pickup points, staff scan a participant's card to link it to their registration, record venue entry, and record each pickup, so nobody collects twice and ineligible registrations are turned away with a clear reason.
 
 Each card encodes an eight-character ID in a version 1 QR code. The same ID is printed on the card, so manual entry works whenever a camera cannot be used.
 
@@ -23,7 +23,7 @@ pnpm test
 npm test
 ```
 
-The suite uses Node's built-in test runner with no extra dependencies. Each test file spawns the real server on a random local port with a throwaway data directory, exercises the HTTP API the way the desks do, and cleans up after itself. It covers login rate limiting and hosted config checks, workspace deletion gating, roster import (shared emails, skipped rows, safe reimport), card assignment and voiding, pickup eligibility, walk-ins, volunteer data limits, CSV export safety, and the audit trail.
+The suite uses Node's built-in test runner with no extra dependencies. Each test file spawns the real server on a random local port with a throwaway data directory, exercises the HTTP API the way the staff screens do, and cleans up after itself. It covers login rate limiting and hosted config checks, workspace deletion gating, roster import (shared emails, skipped rows, safe reimport), card assignment and voiding, pickup eligibility, walk-ins, volunteer data limits, CSV export safety, and the audit trail.
 
 ## Event setup
 
@@ -54,14 +54,14 @@ Under Activities, create one entry per collection opportunity, such as Saturday 
 
 Activities can be closed when collection ends (a closed activity refuses pickups) and reopened if needed. Deleting an activity also deletes its pickup history, so prefer closing unless it was created by mistake.
 
-### 4. Run the scan desk
+### 4. Run scanning
 
-Volunteers and organizers sign in with their staff code and set a desk label when prompted, for example "Gate A" or "Lunch desk 2". The label is shown in the top bar, can be changed at any time, and is recorded with every action in the audit trail, so it is worth naming desks the way the team refers to them on the day.
+Volunteers and organizers sign in with their staff code and go straight to scanning. There is no per-device setup: every action is recorded in the audit trail with its timestamp and the role that did it.
 
-The scan desk has two modes:
+Scanning has two modes:
 
 - Assign mode links a blank card to an approved participant. Scan or type the card ID, search for the participant (by name, email, team, track, or Participant ID), and confirm. Tick entry at the same time if the participant is walking in.
-- Pickup mode records collection for the selected activity. Scan the card and confirm; the desk shows who the card belongs to and whether they already collected, are ineligible, or hold a void card.
+- Pickup mode records collection for the selected activity. Scan the card and confirm; the screen shows who the card belongs to and whether they already collected, are ineligible, or hold a void card.
 
 A camera needs HTTPS or localhost plus browser permission. Manual entry of the printed eight characters always works as a fallback.
 
@@ -71,7 +71,7 @@ Organizers can undo an entry or a pickup, unassign a card so it can go to someon
 
 ### 6. Audit and export
 
-Under Audit, organizers can review who did what, at which desk, and when: imports, walk-in adds and edits, assignments, entries, pickups, undos, voids, activity changes, batch creation, and workspace creation or deletion. Filter by action type to trace a single card or participant problem.
+Under Audit, organizers can review what was done, by which role, and when (each entry carries a timestamp, role, action type, and details): imports, walk-in adds and edits, assignments, entries, pickups, undos, voids, activity changes, batch creation, and workspace creation or deletion. Filter by action type to trace a single card or participant problem.
 
 The roster export (CSV) includes the original registration columns plus track, QR linkage, entry, and one column pair per activity. Cells that could be read as spreadsheet formulas are escaped, so the file is safe to open in Excel or Sheets.
 
@@ -95,7 +95,7 @@ The registration CSV, staff codes, and local database are excluded from Git and 
 
 ## Workspaces
 
-Open Workspaces in the navigation to select an event for the current tab. Organizers can create an empty workspace, or delete one by typing its name and the deletion code (deletion only works when `DELETION_CODE` is configured). Deletion permanently removes the workspace's roster, card batches, assignments, activities, pickup history, and audit entries. Staff codes are shared across workspaces; the desk label is per browser.
+Open Workspaces in the navigation to select an event for the current tab. Organizers can create an empty workspace, or delete one by typing its name and the deletion code (deletion only works when `DELETION_CODE` is configured). Deletion permanently removes the workspace's roster, card batches, assignments, activities, pickup history, and audit entries. Staff codes are shared across workspaces; the selected workspace is per browser tab.
 
 ## Compatibility and migration notes
 
@@ -103,13 +103,14 @@ Existing data keeps working across upgrades; nothing needs to be reprinted or re
 
 - Cards printed earlier stay valid. The card code format is unchanged, and existing assignments, entries, and pickups carry over.
 - Records created before tracks, Participant IDs, voiding, or activity eligibility existed simply have those fields empty. Activities without an eligibility rule behave as open to everyone.
+- Audit entries recorded by older versions keep listing normally; any extra fields they carry are ignored in the audit view.
 - If you start mapping a Participant ID column for a roster that was previously imported by email, each row is matched to the existing record by Participant ID or email and merged into it, keeping the linked card and entry history. From then on the Participant ID is the identity, which is what allows shared team emails.
 - The original workspace may still be stored under the name "Junction 27"; it displays as "Junction 2027" in the interface and exports. Its stored record and ID are unchanged, and new workspaces are created with the current name.
 
 ## Security notes
 
-- Staff access is two shared codes, one per role. Treat them like keys to the venue: share them only with the desk team, use long random values, and rotate them after the event or whenever someone leaves the team. Anyone with the organizer code can import rosters, void cards, read the audit trail, and export participant data.
+- Staff access is two shared codes, one per role. Treat them like keys to the venue: share them only with the event staff team, use long random values, and rotate them after the event or whenever someone leaves the team. Anyone with the organizer code can import rosters, void cards, read the audit trail, and export participant data.
 - Login and deletion attempts are rate limited per IP, but the counters live in server memory. On serverless hosting each instance counts separately, so the limit is a speed bump against guessing, not a hard lockout. Long random codes are the real protection.
-- Volunteers see the minimum they need to run a desk: they cannot download the roster or export, the full participant list is never sent to their browser, and search results mask email addresses.
+- Volunteers see the minimum they need to run check-in and pickups: they cannot download the roster or export, the full participant list is never sent to their browser, and search results mask email addresses.
 - Deletion needs its own code on top of the organizer code, and stays disabled until `DELETION_CODE` is set, so a borrowed organizer session cannot wipe an event.
 - Participant data lives in Firestore (or the local SQLite file in development) and is only reachable through the authenticated API. Keep exports on staff devices only.
